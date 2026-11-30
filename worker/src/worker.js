@@ -489,13 +489,30 @@ async function drawCoverage(m, task, below){
 }
 // the route of a task on a map: every street once, coloured by what is left (see routedraw.js). At first nothing counts as
 // walked; redraw(tracker, day) paints the real state as soon as the progress is known.
+const DAY_COLORS = ['#2563EB', '#EA580C', '#9333EA', '#0891B2', '#DB2777', '#CA8A04'];   // no green: green means walked
+const dayColor = k => DAY_COLORS[k % DAY_COLORS.length];
+const runsOf = (pl, path) => cutRemoved(Planner.pathRuns(path).filter(r => r.length > 1).map(r => r.map(q => [q[0], q[1]])), pl);
+// the whole planned route, day by day: white edge, a strong colour per day and the day's number where it starts
+function drawDays(m, pl){
+  const g = L.featureGroup().addTo(m), days = pl.days && pl.days.length > 1 ? pl.days : [{ i0:0, i1:pl.path.length - 1 }];
+  const parts = days.map((d, k) => ({ k, runs:runsOf(pl, pl.path.slice(d.i0 || 0, (d.i1 == null ? pl.path.length - 1 : d.i1) + 1)) }));
+  const o = { lineJoin:'round', lineCap:'round', interactive:false, smoothFactor:1.2 };
+  parts.forEach(x => x.runs.forEach(r => L.polyline(r, { ...o, color:'#fff', weight:8, opacity:.9 }).addTo(g)));
+  parts.forEach(x => x.runs.forEach(r => L.polyline(r, { ...o, color:dayColor(x.k), weight:5, opacity:1 }).addTo(g)));
+  if(days.length > 1) parts.forEach(x => { const q = x.runs[0] && x.runs[0][0]; if(q) L.marker(q, { icon:L.divIcon({ className:'zone-pin', html:`<span style="background:${dayColor(x.k)}">${x.k + 1}</span>`, iconSize:[26, 26], iconAnchor:[13, 13] }), keyboard:false, interactive:false, zIndexOffset:500 }).addTo(g); });
+  return g;
+}
+const dayLegend = pl => pl && pl.days && pl.days.length > 1 ? `<div class="rt-legend">${pl.days.map((d, k) => `<span><i class="rl" style="background:${dayColor(k)}"></i>${esc(t('dayN', { n:k + 1 }))}${d.length_m ? ' · ' + esc(fmtDist(d.length_m)) : ''}</span>`).join('')}</div>` : '';
 function drawTaskBase(m, task, dayIdx, dim){
   let b = L.latLngBounds([[task.start_lat, task.start_lng]]);
   if(task.zone_polygon){ const z = L.polygon(task.zone_polygon, { color:css('--brand'), weight:2, fillOpacity:.06, interactive:false }).addTo(m); b = z.getBounds(); }
   let planLine = null, redraw = () => null; const pl = task.plan;
   if(pl && pl.path && pl.path.length > 1){
+    // a route that is still free or only offered: the whole route bright, every day in its own colour with its number
+    const preview = (pl.status === 'open' || pl.status === 'offered') && dim == null && !dayIdx;
+    if(preview) drawDays(m, pl);
     planLine = L.featureGroup().addTo(m);
-    redraw = (tr, day) => { const r = drawPieces(planLine, pl, tr || addSkips(Planner.makeTracker(pl.path), pl), day == null ? (dayIdx || 0) : day, dim);
+    redraw = (tr, day) => { const r = drawPieces(planLine, pl, tr || addSkips(Planner.makeTracker(pl.path), pl), day == null ? (dayIdx || 0) : day, dim, preview);
       // pieces reported as not walkable: orange, dashed (they count as handled, the admin decides)
       for(const x of pl.skipped || []) if(x && x.rep && Array.isArray(x.pts) && x.pts.length > 1) L.polyline(x.pts, { color:'#F97316', weight:6, opacity:.95, dashArray:'10 6', lineCap:'round', interactive:false }).addTo(planLine);
       return r; };
@@ -508,11 +525,14 @@ function drawTaskBase(m, task, dayIdx, dim){
 function showTaskProgress(m, task, base, legendEl, then){
   const plan = task.plan; if(!plan || !plan.path || plan.path.length < 2) return;
   const cpLayer = L.layerGroup().addTo(m), cpHl = L.layerGroup().addTo(m), cpState = {};
+  // a free or offered route is only looked at: the checkpoint numbers come when the map is close enough (else they pile up)
+  if(plan.status === 'open' || plan.status === 'offered'){ const z = () => { if(m.getZoom() >= 14) cpLayer.addTo(m); else cpLayer.remove(); }; m.on('zoomend', z); z(); }
   const paint = prev => {
     const tr = addSkips(Planner.makeTracker(plan.path), plan); tr.addTrack(prev || []);
     const pc = dayProgress(plan, tr), k = Math.max(0, pc.findIndex(p => p < 95)), p = base.redraw(tr, k);
     drawCps(cpLayer, plan, tr, k, (c, n) => showCp(m, cpHl, c, n, false), cpState);
-    if(legendEl && p) legendEl.innerHTML = legendHtml(p, (plan.days || []).length > 1) + (p.m.done > 50 ? `<p class="small muted rt-left">${esc(t('lgLeft', { d:fmtDist(p.m.today + p.m.missed) }))}${p.m.missed > 30 ? ' · ' + esc(t('lgMissed', { d:fmtDist(p.m.missed) })) : ''}</p>` : '');
+    if(legendEl && p && (plan.status === 'open' || plan.status === 'offered')) legendEl.innerHTML = dayLegend(plan);
+    else if(legendEl && p) legendEl.innerHTML = legendHtml(p, (plan.days || []).length > 1) + (p.m.done > 50 ? `<p class="small muted rt-left">${esc(t('lgLeft', { d:fmtDist(p.m.today + p.m.missed) }))}${p.m.missed > 30 ? ' · ' + esc(t('lgMissed', { d:fmtDist(p.m.missed) })) : ''}</p>` : '');
     then && then(tr, prev);
   };
   paint(null);
@@ -757,10 +777,14 @@ function viewOpenGroup(g){
   const pick = k => viewTaskDetail(ps[k]);
   document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => pick(+b.dataset.pick));
   const m = makeMap($('#ogMap'), [tk.start_lat, tk.start_lng], 12, { dragging:true }), b = L.latLngBounds([]);
+  // one route in focus: the others fade, the chosen one comes to the front
+  const lines = [], hl = k => lines.forEach((x, j) => { if(!x) return; const on = k == null || j === k; x[0].setStyle({ opacity:on ? .9 : .15 }); x[1].setStyle({ opacity:on ? 1 : .25 }); if(k === j){ x[0].bringToFront(); x[1].bringToFront(); } });
+  document.querySelectorAll('[data-pick]').forEach(r => { const k = +r.dataset.pick; r.onmouseenter = () => hl(k); r.onmouseleave = () => hl(null); r.onfocus = () => hl(k); r.onblur = () => hl(null); });
   ps.forEach((x, k) => {
     const p = x.plan; if(!p.path || p.path.length < 2) return;
-    const l = L.polyline(Planner.pathRuns(p.path), { color:col(k), weight:4, opacity:.9, lineJoin:'round' }).addTo(m); b.extend(l.getBounds());
-    l.bindTooltip(esc(t('planRoute', { n:p.idx + 1 })), { sticky:true }); l.on('click', () => pick(k));
+    const runs = runsOf(p, p.path), edge = L.polyline(runs, { color:'#fff', weight:8, opacity:.9, lineJoin:'round', lineCap:'round', interactive:false }).addTo(m);
+    const l = L.polyline(runs, { color:col(k), weight:5, opacity:1, lineJoin:'round', lineCap:'round' }).addTo(m); b.extend(l.getBounds()); lines[k] = [edge, l];
+    l.bindTooltip(esc(t('planRoute', { n:p.idx + 1 })), { sticky:true }); l.on('click', () => pick(k)); l.on('mouseover', () => hl(k)); l.on('mouseout', () => hl(null));
     L.marker(l.getBounds().getCenter(), { icon:L.divIcon({ className:'zone-pin', html:`<span style="background:${col(k)}">${p.idx + 1}</span>`, iconSize:[26, 26], iconAnchor:[13, 13] }), keyboard:false }).on('click', () => pick(k)).addTo(m);
   });
   if(tk.start_lat != null) L.marker([tk.start_lat, tk.start_lng], { icon:dot('pin-start', 24) }).addTo(m);
@@ -842,7 +866,6 @@ async function viewZones(task){
 }
 
 // the planned route on the whole screen; with several working days every day is a layer (dayIdx: only that day shown)
-const DAY_COLORS = ['#2563EB', '#EA580C', '#16A34A', '#9333EA', '#DC2626', '#0891B2'];
 function bigRouteMap(task, dayIdx){
   const pl = task.plan, days = pl.days && pl.days.length > 1 ? pl.days : null, dates = dayList(pl);
   const layers = days ? days.map((d, k) => ({ key:'d' + k, label:t('dayN', { n:k + 1 }) + (d.place ? ' · ' + d.place : ''), on:dayIdx == null || dayIdx === k,

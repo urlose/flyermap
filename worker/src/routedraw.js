@@ -10,11 +10,12 @@ export const ROUTE_C = { today:'#2563EB', missed:'#EA580C', later:'#64748B', cp:
 const GREEN = () => css('--color-map-route-completed') || '#16A34A';
 
 // group: a layer group that is cleared and filled; cur: the working day; dim: the next steps are drawn bright on top (guidance)
-export function drawPieces(group, plan, tracker, cur, dim){
+export function drawPieces(group, plan, tracker, cur, dim, onlyDone){
   group.clearLayers();
   const p = routePieces(plan, tracker, cur), base = { lineJoin:'round', lineCap:'round', interactive:false, smoothFactor:1.2 };
   ['later', 'done', 'today', 'missed'].forEach(k => { p[k] = cutRemoved(p[k] || [], plan); });   // removed sections are not shown
   const line = (pts, o) => L.polyline(pts, { ...base, ...o }).addTo(group);
+  if(onlyDone){ p.done.forEach(x => line(x, { color:'#fff', weight:8, opacity:.85 })); p.done.forEach(x => line(x, { color:GREEN(), weight:5, opacity:1 })); return p; }   // preview: the days are drawn below, only what is walked goes on top
   p.later.forEach(x => line(x, { color:ROUTE_C.later, weight:3, opacity:.5 }));
   // a white edge under the coloured lines: they stay readable on every map background and where they meet
   [...p.done, ...p.today, ...p.missed].forEach(x => line(x, { color:'#fff', weight:dim ? 7 : 8, opacity:.85 }));

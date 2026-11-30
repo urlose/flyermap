@@ -252,6 +252,9 @@ export function rideMinOf(plans){
 }
 // rides of saved plans (days[].rides with idx + geom) or of a fresh plan (route.jumps)
 export const ridesOf = plans => (plans || []).flatMap(p => [...(p.jumps || []), ...((p.days || []).flatMap(d => d.rides || []))]).filter(r => r && r.idx != null && Array.isArray(r.geom));
+// the map shows the ride labels in full from this zoom on (closer = room for the text)
+const RIDE_FULL_Z = 14;
+function rideZoom(m){ if(!m || m._rideZoom) return; m._rideZoom = true; const f = () => { try{ m.getContainer().classList.toggle('rides-full', m.getZoom() >= RIDE_FULL_Z); }catch{} }; m.on('zoomend', f); f(); }
 export function drawJumps(g, path, bike, rideMin = null, rides = null){
   const mode = typeof bike === 'string' ? bike : (bike ? 'bike' : 'bus'); bike = mode !== 'bus';   // 'car' | 'bike' | 'bus' (old callers: true = bike)
   (path || []).forEach((q, i) => {
@@ -263,7 +266,9 @@ export function drawJumps(g, path, bike, rideMin = null, rides = null){
       L.polyline(rd.geom, { color:'#FFFFFF', weight:7, opacity:.55, lineCap:'round', interactive:false }).addTo(g);
       L.polyline(rd.geom, { color:css('--color-drive') || '#7C3AED', weight:4, opacity:.95, dashArray:rd.known ? null : '6 7', lineCap:'round', interactive:false, className:'ride-road' }).addTo(g);
       const mid = rd.geom[Math.floor(rd.geom.length / 2)], lab = t(rd.known ? 'rideRoadLabel' : 'rideRoadEst', { km:(+rd.km).toLocaleString('de-DE'), min:Math.round(+rd.min || 0) });
-      L.marker(mid, { icon:L.divIcon({ className:'', html:`<span class="ride-lab${rd.known ? '' : ' est'}">🚗 ${lab}</span>`, iconSize:null, iconAnchor:[0, 10] }), keyboard:false, interactive:false }).addTo(g);
+      // 01.12.2026: only the car icon; km and minutes when the map is close enough or after a tap (the labels covered the route)
+      L.marker(mid, { icon:L.divIcon({ className:'', html:`<span class="ride-lab${rd.known ? '' : ' est'}" role="button" title="${lab}">🚗<em> ${lab}</em></span>`, iconSize:null, iconAnchor:[13, 13] }), keyboard:false, zIndexOffset:400 })
+        .on('add', ev => rideZoom(ev.target._map)).on('click', ev => { const el = ev.target.getElement(), sp = el && el.querySelector('.ride-lab'); if(sp) sp.classList.toggle('open'); if(ev.originalEvent) L.DomEvent.stop(ev.originalEvent); }).addTo(g);
       return;
     }
     if(mode === 'zones'){   // time-budget / zone orders: how the people get from one place to the next is NOT known - no car, bike or bus is assumed, no route is requested
