@@ -1179,6 +1179,7 @@ function viewProfile(){
     <div class="pad">
       <div class="person-row big">${avatar(me.name)}<div><b>${esc(me.name || '')}</b><span>${esc(/^\+490000/.test(me.phone || '') ? t('noPhoneYet') : (me.phone || ''))}</span>${me.company && me.company.name && !/^\[/.test(me.company.name) ? `<span>${esc(t('myFirm'))}: ${esc(me.company.name)}</span>` : ''}</div></div>
       ${hand ? `<div class="hint">${esc(t('handoverHint'))}</div>` : ''}
+      ${!hand && !(me.cities || []).length ? `<div class="warnbox">${esc(t('cityNeeded'))}</div>` : ''}
       <button class="btn ghost" id="pHelp" style="margin-top:14px">${ICONS.chat}${esc(t('needHelp'))}</button>
       <div class="card" style="display:block;margin-top:16px">
         <label class="f" for="pName" style="margin-top:0">${esc(t('name'))}</label><input class="in" id="pName" value="${esc(nameVal)}" autocomplete="name">
@@ -1230,7 +1231,7 @@ export async function bootWorker(){
   }
   const [lk, lid] = getLoc().split('/');   // after a reload: the screen the worker was on
   workerTab(lk === 'map' || lk === 'people' ? lk : 'tasks'); flush(); await loadMe();
-  if(isHandover(W.me)) workerTab('people');   // first fill in name, number and cities
+  if(isHandover(W.me) || !((W.me && W.me.cities) || []).length) workerTab('people');   // first fill in name, number and cities (at least one city: the free orders near it come first)
   else if(lk === 'open' && lid){ const g = openGroup(lid); if(g) viewOpenGroup(g); else workerTab('tasks'); }
   else if(lk === 'task' && lid){ const tk = tasks().find(x => x.id === lid); if(tk) viewTaskDetail(tk); else workerTab('tasks'); }
   else if(UI.tab === 'tasks' && !document.querySelector('.topbar #tbBack')) workerTab('tasks');

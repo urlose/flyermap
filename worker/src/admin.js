@@ -6,7 +6,7 @@ import { applyRole, isCoord, loadAdmins, adminName, selectWorkers, refLinkCardHt
 import { savedMailboxCounts } from './savecounts.js';
 import { t, I } from './i18n.js';
 import { sb, store, $, esc, css, hav, fmtDist, fmtH, fmtHm, fmtN, fmtDay, fmtDT, ago, waLink, telLink, loopPath, deMobile, loc, reversePlace, placeArea, errText } from './core.js';
-import { groupIcon } from './ui.js';
+import { groupIcon, cityPicker } from './ui.js';
 import { UI, ICONS, shell, setLoc, getLoc, plain, topbar, bindBack, makeMap, dot, labelIcon, fit, drawJumps, rideMinOf, ridesOf, modal, confirmBox, toast, searchField, langSwitch, themeSwitch, statusPill, emptyState, avatar, every, personIcon, secNav } from './ui.js';
 import { legalLinks, bindLegal } from './legalview.js';
 import { adminContractHtml, bindAdminContract } from './contractview.js';
@@ -60,12 +60,14 @@ document.addEventListener('click', e => {
   const sf = searchField('nlCity', t('whoPh'), c => { city = c; }, { citiesOnly:true });
   const mo = modal(`<h2>${esc(t('newLinkAcc'))}</h2><p class="muted small">${esc(t('newLinkHint'))}</p>
     <label class="f">${esc(t('nameOpt'))}</label><input class="in" id="nlName" autocomplete="off">
-    <label class="f">${esc(t('cityOpt'))}</label>${sf.html}
+    <label class="f">${esc(t('cityReq'))}</label>${sf.html}
     <button class="btn primary" id="nlOk" style="margin-top:12px">${esc(t('createLink'))}</button><button class="btn ghost" id="nlX">${esc(t('cancel'))}</button><div class="err" id="nlErr"></div><div id="nlOut"></div>`);
   sf.bind();
   mo.querySelector('#nlX').onclick = () => { mo.remove(); if(mo.dataset.made){ loadWorkers().then(() => viewPeople()); } };
   mo.querySelector('#nlOk').onclick = async () => {
-    const b = mo.querySelector('#nlOk'); b.disabled = true;
+    const b = mo.querySelector('#nlOk');
+    if(!city){ mo.querySelector('#nlErr').textContent = t('e_city_required'); return; }   // 01.12.2026: every distributor has at least one city
+    b.disabled = true;
     const phone = '+490000002' + String(Date.now()).slice(-6) + Math.floor(Math.random() * 10);   // placeholder until the worker enters the real number
     const { data, error } = await sb.from('workers').insert({ name:mo.querySelector('#nlName').value.trim() || t('newWorkerName'), phone, cities:city ? [{ name:city.city || city.name, lat:city.lat, lng:city.lng }] : [], zone_minutes:60 }).select('token').single();
     if(error){ mo.querySelector('#nlErr').textContent = error.message; b.disabled = false; return; }
@@ -459,13 +461,14 @@ async function viewWorker(id, back, focusId){
   back = back || viewPeople;
   const w = wById(id); if(!w) return back();
   const { data:routes } = await sb.from('routes').select('*').eq('worker_id', id).order('started_at', { ascending:false }).limit(300);
-  const all = mergeDays(routes || []), f = dayFilter();
+  const all = mergeDays(routes || []), f = dayFilter(), wcp = cityPicker(w.cities || []);
   let useFilter = filterOn(f);
   shell('people', `${topbar(w.name, true)}
     <div class="pad">
       <div class="person-row big">${avatar(w.name, isLive(w) ? 'live' : '')}<div><b>${esc(w.name)}</b><span>${esc(w.phone)} · ${esc(t('lastActive', { a:ago(w.last_seen) }))}</span></div></div>
       <div class="tool-row"><a class="btn primary small" href="${telLink(w.phone)}">${ICONS.phone}${esc(t('call'))}</a><a class="btn ghost small" target="_blank" rel="noopener" href="${waLink(w.phone)}">${ICONS.chat}WhatsApp</a><button class="btn ghost small" id="wOnMap">${ICONS.map}${esc(t('showOnMap'))}</button></div>
-      <div class="chips">${(w.cities || []).map(c => `<span class="chip">${esc(c.name)}</span>`).join('')}</div>
+      <div class="chips">${(w.cities || []).map(c => `<span class="chip">${esc(c.name)}</span>`).join('')}${isCoord() ? '' : `<button class="chip" id="wCityEdit">${ICONS.edit}${esc(t((w.cities || []).length ? 'citiesEdit' : 'cityAdd'))}</button>`}</div>
+      ${(w.cities || []).length ? '' : `<div class="warnbox" style="margin:4px 0 8px">${esc(t('noCityWarn'))}</div>`}
       ${w.referred_by ? `<p class="small muted" style="margin:2px 0 8px">${esc(t('referredBy', { n:adminName(A.admins, w.referred_by) }))}</p>` : ''}
       <nav class="set-nav sec-nav" id="wNav" aria-label="${esc(t('secIndex'))}"></nav>
       ${workerStatsHtml(w.id)}
@@ -478,6 +481,7 @@ async function viewWorker(id, back, focusId){
       <div id="wDays"></div>
       <h2 class="sec">${esc(t('settings'))}</h2>
       <div class="card set-card">
+        <label class="f" style="margin-top:0" id="wCitiesL">${esc(t('cities'))}</label>${wcp.html}
         <div class="set-grid">
           <div><label class="f" for="wzm">${esc(t('zoneLabel'))}</label><select class="in" id="wzm">${[30, 45, 60, 75, 90, 120].map(m => `<option value="${m}" ${m === w.zone_minutes ? 'selected' : ''}>${m < 60 ? m + ' ' + t('min') : (m/60).toString().replace('.', ',') + ' ' + t('h')} (~${Math.round(m * KM_PER_MIN_TRANSIT)} km)</option>`).join('')}</select></div>
           <div><label class="f" for="wnotes">${esc(t('notes'))}</label><textarea class="in" id="wnotes" rows="2">${esc(w.notes || '')}</textarea></div>
@@ -540,7 +544,10 @@ ${/^\+490000/.test(w.phone || '') && !/^\+4900000000/.test(w.phone || '') ? `<di
     $('#wlCopy').onclick = async () => { try{ await navigator.clipboard.writeText(link); toast(t('copied')); }catch{ toast(link); } };
   });
   // "Gespeichert" only when the database returned the changed row (no row = not allowed / not found)
-  $('#wsave').onclick = () => busy($('#wsave'), async () => { const { data, error } = await sb.from('workers').update({ zone_minutes:+$('#wzm').value, notes:$('#wnotes').value.trim() || null, ...($('#wany') ? { start_anywhere:$('#wany').checked } : {}) }).eq('id', id).select('id');
+  wcp.bind();
+  if($('#wCityEdit')) $('#wCityEdit').onclick = () => { const l = $('#wCitiesL'); if(l) l.scrollIntoView({ behavior:'smooth', block:'center' }); setTimeout(() => { const q = $('#cityQ'); if(q) q.focus(); }, 350); };
+  $('#wsave').onclick = () => busy($('#wsave'), async () => { if(!wcp.get().length){ toast(t('e_city_required')); return; }
+    const { data, error } = await sb.from('workers').update({ cities:wcp.get(), zone_minutes:+$('#wzm').value, notes:$('#wnotes').value.trim() || null, ...($('#wany') ? { start_anywhere:$('#wany').checked } : {}) }).eq('id', id).select('id');
     if(error || !(data || []).length){ toast(error ? errText(error) : t('notSaved')); return; } await loadWorkers(); toast(t('saved')); });
   $('#wdel').onclick = async () => { if(!await confirmBox(t('del'), t('delWorkerQ', { name:w.name }), t('del'), true)) return; await sb.from('workers').delete().eq('id', id); await loadWorkers(); back(); };
 }

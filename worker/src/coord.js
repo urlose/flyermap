@@ -35,7 +35,7 @@ Object.assign(T.en, {
 const HIDE = ['#tNew', '#create', '#fab', '#tEdit', '#tEdit2', '#tCancel', '#tDel', '#tDone', '#tFlEdit', '#tInv', '#tDemo', '#tWork',
   '#wsave', '#wdel', '#wNewLink', '#fcEdit', '#fcNew', '#fcAvv', '#ctSave', '#ctStd', '#botCard', '#invBox .card:not(#myRefCard)', '#linkBox',
   '[data-color]', '[data-reday]', '[data-merge]', '[data-swap]', '[data-wk]', '[data-lateok]', '[data-lateno]', '[data-dates]',
-  '[data-waive]', '[data-ver]', '[data-cpclose]', '[data-cpopen]', '[data-rok]', '[data-rback]'];
+  '[data-waive]', '[data-ver]', '[data-cpclose]', '[data-cpopen]', '[data-cprm]', '[data-cppiece]', '[data-cprestore]', '#wCityEdit', '[data-rok]', '[data-rback]'];
 let ROLE = 'admin';
 export const isCoord = () => ROLE === 'coordinator';
 export function applyRole(role){
