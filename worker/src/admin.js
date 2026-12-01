@@ -742,15 +742,73 @@ async function restoreRemoved(planId, keys){
     if(tk){ const upd = {}; if(tk.flyers != null) upd.flyers = Math.round(tk.flyers + mb); if(tk.est_mailboxes != null) upd.est_mailboxes = Math.round(tk.est_mailboxes + mb); await sb.from('tasks').update(upd).eq('id', fr.task_id); } }
   return null;
 }
+// the zone of a checkpoint in pieces the admin can tap (to remove only a part): split at turns and every ~120 m
+function cpPieces(plan, c){
+  const path = plan.path, out = [];
+  (c.rq || [[c.q0, c.q1]]).forEach(([a, b]) => {
+    const pts = q => { const j = Math.floor(q), f = q - j, x = path[j], y = path[Math.min(path.length - 1, j + 1)]; return f > 0 ? [x[0] + (y[0] - x[0]) * f, x[1] + (y[1] - x[1]) * f] : [x[0], x[1]]; };
+    const vs = [a]; for(let i = Math.floor(a) + 1; i < b; i++) vs.push(i); vs.push(b);
+    const brg = (p1, p2) => Math.atan2((p2[1] - p1[1]) * Math.cos(p1[0] * Math.PI / 180), p2[0] - p1[0]) * 180 / Math.PI;
+    let q0 = a, cur = [pts(a)], m = 0;
+    for(let k = 1; k < vs.length; k++){
+      const p1 = pts(vs[k - 1]), p2 = pts(vs[k]); cur.push(p2); m += hav(p1[0], p1[1], p2[0], p2[1]);
+      let turn = 0; if(k < vs.length - 1){ const p3 = pts(vs[k + 1]); turn = Math.abs(((brg(p2, p3) - brg(p1, p2)) + 540) % 360 - 180); }
+      if(k === vs.length - 1 || m >= 120 || (turn >= 50 && m >= 15)){ if(cur.length > 1 && m > 1) out.push({ q:[q0, vs[k]], pts:cur, m }); q0 = vs[k]; cur = [p2]; m = 0; }
+    }
+  });
+  return out;
+}
+// tap pieces of a checkpoint, then remove just them (a farm road at the end of a street, a field between two villages)
+function cpPieceMode(m, c, plan, onSave){
+  const ps = cpPieces(plan, c), sel = new Set(), g = L.featureGroup().addTo(m);
+  const rv = m.getContainer().closest('.rv'); if(rv) rv.classList.add('picking');   // the order card and the chips step aside while picking
+  const lines = ps.map((p, k) => { const edge = L.polyline(p.pts, { color:'#fff', weight:14, opacity:.85, lineCap:'round', interactive:false }).addTo(g);
+    const l = L.polyline(p.pts, { color:'#F59E0B', weight:10, opacity:.95, lineCap:'round' }).addTo(g);
+    l.on('click', e => { L.DomEvent.stop(e); if(sel.has(k)) sel.delete(k); else sel.add(k); paint(); }); return [edge, l]; });
+  const bar = L.control({ position:'bottomleft' });
+  bar.onAdd = () => { const d = L.DomUtil.create('div', 'cp-bar card'); d.innerHTML = `<b>${esc(t('cpPieceTitle'))}</b><span class="small muted" data-info></span><div class="err" data-err></div><div class="tool-row"><button class="btn ghost small" data-no>${esc(t('cancel'))}</button><button class="btn danger small" data-go disabled>${esc(t('cpPieceGo'))}</button></div>`; L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); return d; };
+  bar.addTo(m);
+  const el = bar.getContainer(), info = el.querySelector('[data-info]'), go = el.querySelector('[data-go]');
+  const paint = () => { lines.forEach(([e, l], k) => { l.setStyle({ color:sel.has(k) ? '#DC2626' : '#F59E0B', dashArray:sel.has(k) ? '2 12' : null }); });
+    const mm = [...sel].reduce((s, k) => s + ps[k].m, 0); info.textContent = sel.size ? t('cpPieceN', { n:sel.size, m:fmtDist(mm) }) : t('cpPieceHint'); go.disabled = !sel.size; };
+  const end = () => { g.remove(); bar.remove(); if(rv) rv.classList.remove('picking'); };
+  el.querySelector('[data-no]').onclick = end;
+  go.onclick = async () => { go.disabled = true;
+    // neighbouring pieces become one entry
+    const ks = [...sel].sort((a, b) => a - b), runs = []; ks.forEach(k => { const r = runs[runs.length - 1], p = ps[k]; if(r && Math.abs(r.q[1] - p.q[0]) < 1e-9){ r.q[1] = p.q[1]; r.pts = r.pts.concat(p.pts.slice(1)); } else runs.push({ q:[...p.q], pts:[...p.pts] }); });
+    const e = await onSave(runs); if(e){ el.querySelector('[data-err]').textContent = errText(e); go.disabled = false; return; } end(); };
+  paint();
+  try{ m.fitBounds(g.getBounds(), { padding:[30, 30], paddingBottomRight:[30, 170], maxZoom:18 }); }catch{}
+}
 function cpAdmin(c, color, multi, plan, reload){
-  // what the admin closed here – by geometry, the tag may be from before the days were changed
-  const mineIx = cpEntries(plan, c, x => /^Admin/.test(x.by || '')), mine = mineIx.map(i => plan.skipped[i]), mineKeys = mine.map(skKey);
-  const closed = mine.length > 0, removed = mine.some(x => x.removed);
+  // what the admin did here – by the zone of the checkpoint (older entries: by where their points are)
+  const mineIx = cpEntries(plan, c, x => /^Admin/.test(x.by || '')), mine = mineIx.map(i => plan.skipped[i]);
+  const rmE = mine.filter(x => x.removed), doneE = mine.filter(x => !x.removed), rmKeys = rmE.map(skKey), doneKeys = doneE.map(skKey);
+  const removed = !!c.removed || (rmE.length > 0 && !rmE.some(x => x.seg)), part = !removed && rmE.length > 0;
   if(removed) c = { ...c, removed:true };
   const mk = cpMarker(c, color, multi), label = multi ? cpTag(c) : String(c.n);
   let hl = null;
+  const partInfo = part ? `<span class="small muted">${esc(t('cpPartInfo', { p:Math.round(100 * (c.rmShare || 0)) }))}</span><br><button class="btn ghost small" data-cprestore>${esc(t('cpRestorePart'))}</button><br>` : '';
   mk.bindPopup(`<b>${esc(t('cpWord'))} ${esc(label)}</b><br><span class="small">${esc(t('cpPct', { p:c.pct }))}</span><div style="margin-top:6px">${
-    closed ? `${removed ? `<span class="small muted">${esc(t('cpRemovedInfo'))}</span><br>` : ''}<button class="btn ghost small" data-cpopen>${esc(t(removed ? 'cpRestore' : 'cpReopen'))}</button>` : c.done ? '' : `<button class="btn primary small" data-cpclose>${esc(t('cpClose'))}</button><button class="btn ghost small" data-cprm style="margin-top:6px">${esc(t('cpRemove'))}</button>`}</div><div class="err" data-cperr></div>`, { className:'cp-pop', maxWidth:220, autoPan:false });
+    removed ? `<span class="small muted">${esc(t('cpRemovedInfo'))}</span><br><button class="btn ghost small" data-cprestore>${esc(t('cpRestore'))}</button>`
+    : doneE.length ? `${partInfo}<button class="btn ghost small" data-cpopen>${esc(t('cpReopen'))}</button>`
+    : `${partInfo}${c.done ? '' : `<button class="btn primary small" data-cpclose>${esc(t('cpClose'))}</button>`}<button class="btn ghost small" data-cprm style="margin-top:6px">${esc(t('cpRemove'))}</button><button class="btn ghost small" data-cppiece style="margin-top:6px">${esc(t('cpPiece'))}</button>`
+  }</div><div class="err" data-cperr></div>`, { className:'cp-pop', maxWidth:230, autoPan:false });
+  // the zone of this checkpoint on the route (position + points) – written into every entry, so a second pass of the same street is not touched
+  const zoneEnt = (why, extra) => (c.runs || []).map((r, k) => ({ at:new Date().toISOString(), by:'Admin', why, cp:cpTag(c), pts:densify(r), ...(c.rq && c.rq[k] ? { seg:c.rq[k], pl:plan.path.length } : {}), ...extra }));
+  // remove pieces (the whole zone or a part of it): their mailboxes and share of the walking time leave the route and the order
+  const removeRuns = async (ent, dropKeys) => {
+    const { data:fr, error:e1 } = await sb.from('task_plans').select('skipped,mailboxes,minutes,length_m,boxes,task_id').eq('id', plan.id).maybeSingle(); if(e1 || !fr) return e1 || new Error('not found');
+    const sk = (fr.skipped || []).filter(x => !(x && dropKeys.includes(skKey(x)))), base = { ...fr, path:plan.path, skipped:sk }, sum = b => b.reduce((s, x) => s + (x[2] || 1), 0);
+    const dmb = Math.max(0, Math.round(sum(keptBoxes(base)) - sum(keptBoxes(base, ent))));
+    const dmin = fr.length_m ? Math.max(0, Math.round((fr.minutes || 0) * removedLen({ skipped:ent }) / fr.length_m)) : 0;
+    ent[0].mb = dmb; ent[0].min = dmin;
+    const { error } = await sb.from('task_plans').update({ skipped:[...sk, ...ent], mailboxes:Math.max(0, Math.round((fr.mailboxes || 0) - dmb)), minutes:Math.max(0, Math.round((fr.minutes || 0) - dmin)) }).eq('id', plan.id);
+    if(error) return error;
+    if(dmb){ const { data:tk } = await sb.from('tasks').select('flyers,est_mailboxes').eq('id', fr.task_id).maybeSingle();
+      if(tk){ const upd = {}; if(tk.flyers != null) upd.flyers = Math.max(0, Math.round(tk.flyers - dmb)); if(tk.est_mailboxes != null) upd.est_mailboxes = Math.max(0, Math.round(tk.est_mailboxes - dmb)); if(Object.keys(upd).length) await sb.from('tasks').update(upd).eq('id', fr.task_id); } }
+    try{ await loadTasks(); }catch{} reload(); return null;
+  };
   mk.on('popupopen', e => {
     const m = mk._map; if(m && c.runs && c.runs.length){ hl = L.featureGroup(c.runs.map(r => L.polyline(r, { color:'#F59E0B', weight:10, opacity:.85, lineCap:'round', lineJoin:'round', interactive:false }))).addTo(m); }
     const el = e.popup.getElement(), err = el.querySelector('[data-cperr]');
@@ -761,29 +819,11 @@ function cpAdmin(c, color, multi, plan, reload){
       const { error } = await sb.from('task_plans').update({ skipped:fn(fresh.skipped || []) }).eq('id', plan.id); if(error){ err.textContent = errText(error); return; }
       mk.closePopup(); reload();
     };
-    const bc = el.querySelector('[data-cpclose]'); if(bc) bc.onclick = () => { bc.disabled = true; save(sk => [...sk, ...c.runs.map(r => ({ at:new Date().toISOString(), by:'Admin', why:'Erledigt', cp:cpTag(c), pts:densify(r) }))]); };
-    // remove / restore: the section's mailboxes and its share of the walking time leave the route and the order (and come back)
-    const saveRm = async (add) => {
-      const { data:fr, error:e1 } = await sb.from('task_plans').select('skipped,mailboxes,minutes,length_m,boxes,task_id').eq('id', plan.id).maybeSingle(); if(e1 || !fr){ err.textContent = errText(e1); return; }
-      const sk = fr.skipped || [], tag = cpTag(c); let next, dmb, dmin;
-      if(add){
-        const ent = c.runs.map(r => ({ at:new Date().toISOString(), by:'Admin', why:'Entfernt', removed:true, cp:tag, pts:densify(r) }));
-        const base = { ...fr, skipped:sk.filter(x => !(x && x.cp === tag)) }, sum = b => b.reduce((s, x) => s + (x[2] || 1), 0);
-        dmb = Math.max(0, Math.round(sum(keptBoxes(base)) - sum(keptBoxes(base, ent))));
-        dmin = fr.length_m ? Math.max(0, Math.round((fr.minutes || 0) * removedLen({ skipped:ent }) / fr.length_m)) : 0;
-        ent[0].mb = dmb; ent[0].min = dmin; next = [...base.skipped, ...ent];
-      } else {
-        const own = sk.filter(x => x && x.cp === tag && x.removed); dmb = -own.reduce((s, x) => s + (+x.mb || 0), 0); dmin = -own.reduce((s, x) => s + (+x.min || 0), 0);
-        next = sk.filter(x => !(x && x.cp === tag));
-      }
-      const { error } = await sb.from('task_plans').update({ skipped:next, mailboxes:Math.max(0, Math.round((fr.mailboxes || 0) - dmb)), minutes:Math.max(0, Math.round((fr.minutes || 0) - dmin)) }).eq('id', plan.id);
-      if(error){ err.textContent = errText(error); return; }
-      if(dmb){ const { data:tk } = await sb.from('tasks').select('flyers,est_mailboxes').eq('id', fr.task_id).maybeSingle();
-        if(tk){ const upd = {}; if(tk.flyers != null) upd.flyers = Math.max(0, Math.round(tk.flyers - dmb)); if(tk.est_mailboxes != null) upd.est_mailboxes = Math.max(0, Math.round(tk.est_mailboxes - dmb)); if(Object.keys(upd).length) await sb.from('tasks').update(upd).eq('id', fr.task_id); } }
-      mk.closePopup(); try{ await loadTasks(); }catch{} reload();
-    };
-    const br = el.querySelector('[data-cprm]'); if(br) br.onclick = () => { br.disabled = true; saveRm(true); };
-    const bo = el.querySelector('[data-cpopen]'); if(bo) bo.onclick = () => { bo.disabled = true; if(removed) saveRm(false); else save(sk => sk.filter(x => !(x && mineKeys.includes(skKey(x))))); };
+    const bc = el.querySelector('[data-cpclose]'); if(bc) bc.onclick = () => { bc.disabled = true; save(sk => [...sk, ...zoneEnt('Erledigt')]); };
+    const br = el.querySelector('[data-cprm]'); if(br) br.onclick = async () => { br.disabled = true; const e = await removeRuns(zoneEnt('Entfernt', { removed:true }), [...rmKeys, ...doneKeys]); if(e){ err.textContent = errText(e); br.disabled = false; } else mk.closePopup(); };
+    const bp = el.querySelector('[data-cppiece]'); if(bp) bp.onclick = () => { mk.closePopup(); if(m) cpPieceMode(m, c, plan, runs => removeRuns(runs.map(r => ({ at:new Date().toISOString(), by:'Admin', why:'Entfernt', removed:true, part:true, cp:cpTag(c), pts:densify(r.pts), seg:r.q, pl:plan.path.length })), [])); };
+    const bs = el.querySelector('[data-cprestore]'); if(bs) bs.onclick = async () => { bs.disabled = true; const e = await restoreRemoved(plan.id, rmKeys); if(e){ err.textContent = errText(e); bs.disabled = false; return; } mk.closePopup(); try{ await loadTasks(); }catch{} reload(); };
+    const bo = el.querySelector('[data-cpopen]'); if(bo) bo.onclick = () => { bo.disabled = true; save(sk => sk.filter(x => !(x && doneKeys.includes(skKey(x))))); };
   });
   mk.on('popupclose', () => { if(hl){ hl.remove(); hl = null; } });
   return mk;
@@ -2043,7 +2083,7 @@ async function viewTask(id){
         const rows = (plans || []).flatMap(p => { const rm = removedOf(p); if(!rm.length) return [];
           // label = the checkpoint where the piece is now (the tag may be from before the days were changed)
           const cps = checkpoints(p, () => false, null, true), multi = (p.days || []).length > 1, by = new Map();
-          rm.forEach(x => { const c = cps.find(c => cpEntries({ skipped:[x] }, c).length), tag = c ? (multi ? (c.day + 1) + '.' + c.n : String(c.n)) : (x.cp || '?');
+          rm.forEach(x => { const c = cps.find(c => cpEntries({ path:p.path, skipped:[x] }, c).length), tag = c ? (multi ? (c.day + 1) + '.' + c.n : String(c.n)) : (x.cp || '?');
             const r = by.get(tag) || { p, tag, mb:0, keys:[] }; r.mb += +x.mb || 0; r.keys.push(skKey(x)); by.set(tag, r); });
           return [...by.values()]; });
         if(!rows.length) return '';

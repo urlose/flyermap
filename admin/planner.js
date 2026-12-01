@@ -818,7 +818,9 @@
       return out;
     }
     function nextIndex(){ for(let i = 0; i < samples.length; i++) if(!done[i]) return i; return -1; }
-    return { samples, mark, markLine, fillGap, addTrack, runs, nextIndex, isDone:i => !!done[i], doneCount:() => count, pct: () => samples.length ? Math.round(100 * count / samples.length) : 0 };
+    // 01.12.2026: close samples by their number – a checkpoint closed by the admin covers its own stretch only, not a second pass of the same street
+    function markIdx(a, b){ for(let i = Math.max(0, a); i <= Math.min(samples.length - 1, b); i++) if(!done[i]){ done[i] = 1; count++; } }
+    return { samples, mark, markLine, fillGap, addTrack, markIdx, runs, nextIndex, isDone:i => !!done[i], doneCount:() => count, pct: () => samples.length ? Math.round(100 * count / samples.length) : 0 };
   }
 
   /* ---------- mailboxes (estimated from OSM buildings) ---------- */

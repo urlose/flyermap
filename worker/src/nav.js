@@ -107,8 +107,8 @@ export function nearestOpen(plan, tracker, lat, lng){
 }
 export function dayProgress(plan, tracker){
   const nav = makeNav(plan), cnt = nav.days.map(() => [0, 0]);
-  const g = rmGrid(plan);   // removed sections are not part of the day any more (a day that is removed completely counts as done)
-  for(let i = 0; i < tracker.samples.length; i++){ const k = nav.dayAt(nav.posOf[i]); if(g.size && nearAny(g, tracker.samples[i], 2)){ cnt[k][2] = 1; continue; } cnt[k][1]++; if(tracker.isDone(i)) cnt[k][0]++; }
+  const m = anyRemoved(plan) ? removedMask(plan) : null;   // removed sections are not part of the day any more (a day that is removed completely counts as done)
+  for(let i = 0; i < tracker.samples.length; i++){ const k = nav.dayAt(nav.posOf[i]); if(m && m[i]){ cnt[k][2] = 1; continue; } cnt[k][1]++; if(tracker.isDone(i)) cnt[k][0]++; }
   return cnt.map(([d, n, r]) => n ? Math.round(100 * d / n) : r ? 100 : 0);
 }
 
@@ -200,30 +200,35 @@ export function checkpoints(plan, isDone, every, all){
   every = every || 800;
   const nav = makeNav(plan), path = nav.path; if(path.length < 2) return [];
   const mAt = q => { const j = Math.max(0, Math.min(path.length - 1, Math.floor(q))); return j < path.length - 1 ? nav.cum[j] + (q - j) * (nav.cum[j + 1] - nav.cum[j]) : nav.cum[j]; };
-  const out = [];
+  const out = [], rm = anyRemoved(plan) ? removedMask(plan) : null;
+  // position on the path of a distance in metres (the zone of a checkpoint is [qAt(start), qAt(end)])
+  const qAt = mm => { let lo = 0, hi = path.length - 1; while(lo < hi){ const md = (lo + hi + 1) >> 1; if(nav.cum[md] <= mm) lo = md; else hi = md - 1; } return lo < path.length - 1 && nav.cum[lo + 1] > nav.cum[lo] ? lo + Math.min(1, (mm - nav.cum[lo]) / (nav.cum[lo + 1] - nav.cum[lo])) : lo; };
   nav.days.forEach((d, k) => {
     const m0 = nav.cum[d.i0], m1 = nav.cum[d.i1], n = Math.max(1, Math.round((m1 - m0) / every)), size = (m1 - m0) / n;
-    const cnt = Array.from({ length:n }, () => [0, 0]);
-    for(let i = 0; i < nav.posOf.length; i++){ const q = nav.posOf[i]; if(q < d.i0 || q > d.i1) continue; const s = Math.min(n - 1, Math.floor((mAt(q) - m0) / size)); cnt[s][1]++; if(isDone(i)) cnt[s][0]++; }
+    const cnt = Array.from({ length:n }, () => [0, 0, 0]);
+    for(let i = 0; i < nav.posOf.length; i++){ const q = nav.posOf[i]; if(q < d.i0 || q > d.i1) continue; const s = Math.min(n - 1, Math.floor((mAt(q) - m0) / size)); cnt[s][1]++; if(isDone(i)) cnt[s][0]++; if(rm && rm[i]) cnt[s][2]++; }
     for(let s = 0; s < n; s++){
       const target = m0 + (s + 0.5) * size; let j = d.i0; while(j < d.i1 && nav.cum[j + 1] < target) j++;
       const f = nav.cum[j + 1] > nav.cum[j] ? (target - nav.cum[j]) / (nav.cum[j + 1] - nav.cum[j]) : 0, a = path[j], b = path[Math.min(path.length - 1, j + 1)];
       const pct = cnt[s][1] ? Math.round(100 * cnt[s][0] / cnt[s][1]) : 0;
       // the streets of this section (pieces split at car/bus jumps) – to show it and to close it by hand
-      const s0 = m0 + s * size, s1 = m0 + (s + 1) * size, runs = []; let cur = [];
-      for(let i = d.i0; i <= d.i1; i++){
-        if(path[i][2] === 1 && cur.length){ if(cur.length > 1) runs.push(cur); cur = []; }
-        if(nav.cum[i] >= s0 - 1 && nav.cum[i] <= s1 + 1) cur.push([path[i][0], path[i][1]]);
-        else if(cur.length){ if(cur.length > 1) runs.push(cur); cur = []; }
+      const s0 = m0 + s * size, s1 = m0 + (s + 1) * size, runs = [], rq = [];
+      // the zone: from the position of s0 to the one of s1 (the first and last edge cut where the zone begins / ends)
+      let q0 = s ? qAt(s0) : d.i0, q1 = s === n - 1 ? d.i1 : qAt(s1); q0 = Math.max(d.i0, q0); q1 = Math.min(d.i1, Math.max(q0, q1));
+      let cur = [posPt(path, q0)], c0 = q0;
+      const pushRun = e => { if(cur.length > 1){ runs.push(cur); rq.push([c0, e]); } cur = []; };
+      for(let i = Math.floor(q0) + 1; i < path.length && i < q1; i++){
+        if(path[i][2] === 1){ pushRun(i - 1); c0 = i; }   // a jump (car / bus) between two places: the zone is drawn in two pieces
+        cur.push([path[i][0], path[i][1]]);
       }
-      if(cur.length > 1) runs.push(cur);
-      out.push({ day:k, n:s + 1, at:[a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], pct, done:pct >= 80, runs });
+      if(q1 > Math.floor(q1) || !(path[q1] && path[q1][2] === 1)) cur.push(posPt(path, q1));
+      pushRun(q1);
+      const rmShare = cnt[s][1] ? cnt[s][2] / cnt[s][1] : 0;
+      out.push({ day:k, n:s + 1, at:[a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], pct, done:pct >= 80, runs, rq, q0, q1, removed:rmShare >= .8, rmShare });
     }
   });
   // a checkpoint the admin removed is gone (no marker, for the walker neither); the numbers of the others stay.
   // Found by where the removed pieces are (≥ 80 % of its streets), not by the tag.
-  const g = rmGrid(plan); if(!g.size) return out;
-  out.forEach(c => { c.removed = removedShare(g, c) >= .8; });
   return all ? out : out.filter(c => !c.removed);
 }
 
@@ -231,15 +236,48 @@ export function checkpoints(plan, isDone, every, all){
 // For the walker they are like done (guidance passes them); in the admin's figures they do not exist: no progress, no flyers.
 export const removedOf = plan => ((plan && plan.skipped) || []).filter(s => s && s.removed && Array.isArray(s.pts) && s.pts.length > 1);
 const RM_CELL = 0.0004;
+// 01.12.2026: every checkpoint has its own zone – a stretch of the route, not "all points nearby". Entries written from now on
+// carry seg:[q0, q1] (positions on plan.path, fractional vertex index) and pl (length of the path when written). The route can
+// pass the same street twice (into a dead end and back, or two checkpoints on one street): by position only the chosen pass is
+// closed or removed. Older entries (no seg, or the path was planned anew) still work by where their points are.
+export const segOk = (plan, x) => !!(x && Array.isArray(x.seg) && x.seg.length === 2 && plan && plan.path && x.pl === plan.path.length && x.seg[1] > x.seg[0]);
+const legacyOf = plan => removedOf(plan).filter(x => !segOk(plan, x));
+const segsOf = plan => removedOf(plan).filter(x => segOk(plan, x)).map(x => x.seg).sort((a, b) => a[0] - b[0]);
+const inSeg = (segs, q) => { for(const g of segs) if(q >= g[0] - 1e-9 && q <= g[1] + 1e-9) return true; return false; };
+// position on the path → coordinates
+const posPt = (path, q) => { const j = Math.max(0, Math.min(path.length - 1, Math.floor(q))), f = q - j, a = path[j], b = path[Math.min(path.length - 1, j + 1)];
+  return f > 0 && b[2] !== 1 ? [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f] : [a[0], a[1]]; };
+// per tracker sample (8 m steps): 1 = in a removed stretch. Cached per plan and its list of entries.
+const MASK = new WeakMap();
+export function removedMask(plan){
+  const hit = MASK.get(plan); if(hit && hit.sk === plan.skipped && hit.pl === (plan.path || []).length) return hit.m;
+  const nav = makeNav(plan), P = nav.posOf, m = new Uint8Array(P.length), segs = segsOf(plan), leg = legacyOf(plan);
+  if(segs.length) for(let i = 0; i < P.length; i++) if(inSeg(segs, P[i])) m[i] = 1;
+  if(leg.length){ const g = gridOf(leg.flatMap(x => x.pts)); for(let i = 0; i < P.length; i++) if(!m[i] && nearAny(g, posPt(nav.path, P[i]), 2)) m[i] = 1; }
+  MASK.set(plan, { sk:plan.skipped, pl:(plan.path || []).length, m }); return m;
+}
+const anyRemoved = plan => removedOf(plan).length > 0;
+// where a point of a drawn line lies on the path: vertices and tracker samples (other points – e.g. the middle of two samples – are unknown)
+const POS = new WeakMap(), pk = q => q[0].toFixed(6) + ',' + q[1].toFixed(6);
+function posIndex(plan){
+  const hit = POS.get(plan); if(hit && hit.pl === plan.path.length) return hit.ix;
+  const nav = makeNav(plan), ix = new Map(), add = (q, v) => { const k = pk(q); if(!ix.has(k)) ix.set(k, []); ix.get(k).push(v); };
+  nav.path.forEach((q, i) => add(q, i)); nav.posOf.forEach(v => { if(v % 1) add(posPt(nav.path, v), v); });
+  POS.set(plan, { pl:plan.path.length, ix }); return ix;
+}
 function gridOf(pts){ const g = new Map(); for(const q of pts){ const k = Math.floor(q[0] / RM_CELL) + ':' + Math.floor(q[1] / RM_CELL); if(!g.has(k)) g.set(k, []); g.get(k).push(q); } return g; }
-function rmGrid(plan){ const g = new Map(); for(const s of removedOf(plan)) for(const q of s.pts){ const k = Math.floor(q[0] / RM_CELL) + ':' + Math.floor(q[1] / RM_CELL); if(!g.has(k)) g.set(k, []); g.get(k).push(q); } return g; }
 const nearAny = (g, b, tol) => { const cy = Math.floor(b[0] / RM_CELL), cx = Math.floor(b[1] / RM_CELL), kx = Math.cos(b[0] * Math.PI / 180) * 111320;
   for(let dy = -2; dy <= 2; dy++) for(let dx = -3; dx <= 3; dx++){ const l = g.get((cy + dy) + ':' + (cx + dx)); if(l) for(const q of l) if(Math.hypot((q[0] - b[0]) * 111320, (q[1] - b[1]) * kx) <= tol) return true; }
   return false; };
 // mailbox points of a plan without those along removed sections (same reach as the box counter: 30 m + building size)
 export function keptBoxes(plan, extra){
-  const boxes = (plan && plan.boxes) || [], g = rmGrid(extra ? { skipped:[...((plan && plan.skipped) || []), ...extra] } : plan); if(!g.size) return boxes;
-  return boxes.filter(b => !nearAny(g, b, 30 + Math.min(25, 4 * Math.sqrt(Math.max(1, b[2] || 1)))));
+  const boxes = (plan && plan.boxes) || [], pl = extra ? { path:plan.path, skipped:[...((plan && plan.skipped) || []), ...extra] } : plan;
+  if(!anyRemoved(pl)) return boxes;
+  const leg = legacyOf(pl), sg = removedOf(pl).filter(x => segOk(pl, x)), reach = b => 30 + Math.min(25, 4 * Math.sqrt(Math.max(1, b[2] || 1)));
+  const gl = leg.length ? gridOf(leg.flatMap(x => x.pts)) : null, gs = sg.length ? gridOf(sg.flatMap(x => x.pts)) : null;
+  let gk = null;
+  if(gs){ const nav = makeNav(pl), m = removedMask(pl), kept = []; nav.posOf.forEach((v, i) => { if(!m[i]) kept.push(posPt(nav.path, v)); }); gk = gridOf(kept); }
+  return boxes.filter(b => { const r = reach(b); if(gl && nearAny(gl, b, r)) return false; if(gs && nearAny(gs, b, r) && !nearAny(gk, b, r)) return false; return true; });
 }
 const lenOf = pts => { let m = 0; for(let i = 1; i < pts.length; i++){ const a = pts[i - 1], b = pts[i]; m += Math.hypot((b[0] - a[0]) * 111320, (b[1] - a[1]) * 111320 * Math.cos(a[0] * Math.PI / 180)); } return m; };
 // 27.11.2026: which skipped entries belong to a checkpoint – by where they are, not by the tag "day.n"
@@ -249,22 +287,41 @@ export function cpEntries(plan, c, pred){
   const verts = (c.runs || []).flat(), out = []; if(!verts.length) return out;
   ((plan && plan.skipped) || []).forEach((x, i) => {
     if(!x || !Array.isArray(x.pts) || x.pts.length < 2 || (pred && !pred(x))) return;
+    if(segOk(plan, x) && c.q1 != null){ const ov = Math.min(x.seg[1], c.q1) - Math.max(x.seg[0], c.q0); if(ov > 0 && ov / (x.seg[1] - x.seg[0]) >= .5) out.push(i); return; }
     const g = gridOf(x.pts); let hit = 0; for(const v of verts) if(nearAny(g, v, 3)) hit++;
     if(hit / verts.length >= .5) out.push(i);
   });
   return out;
 }
-const removedShare = (g, c) => { const verts = (c.runs || []).flat(); if(!verts.length || !g.size) return 0; let hit = 0; for(const v of verts) if(nearAny(g, v, 3)) hit++; return hit / verts.length; };
 // 27.11.2026: removed sections are not drawn at all – cut them out of lines that are drawn (edges with both ends on a removed piece)
 export function cutRemoved(runs, plan){
-  const g = rmGrid(plan); if(!g.size || !runs) return runs || [];
+  if(!runs || !anyRemoved(plan)) return runs || [];
+  const leg = legacyOf(plan), g = leg.length ? gridOf(leg.flatMap(x => x.pts)) : null, segs = segsOf(plan), ix = segs.length ? posIndex(plan) : null;
+  // the part of the edge a→b (t from 0 to 1) that is NOT removed, by position on the path
+  const keep = (a, b) => {
+    if(!ix) return [[0, 1]];
+    const A = ix.get(pk(a)), B = ix.get(pk(b)); if(!A || !B) return [[0, 1]];
+    let pa = null, pb = null, best = Infinity;
+    for(const x of A) for(const y of B){ const d = y - x; if(d > 0 && d <= 1.0001 && d < best){ best = d; pa = x; pb = y; } }
+    if(pa == null) return [[0, 1]];
+    let free = [[pa, pb]];
+    for(const sg of segs){ const nx = []; for(const [u, v] of free){ if(sg[1] <= u || sg[0] >= v){ nx.push([u, v]); continue; } if(sg[0] > u) nx.push([u, sg[0]]); if(sg[1] < v) nx.push([sg[1], v]); } free = nx; }
+    return free.filter(([u, v]) => v - u > 1e-6).map(([u, v]) => [(u - pa) / (pb - pa), (v - pa) / (pb - pa)]);
+  };
+  const lerp = (a, b, t) => t <= 0 ? a : t >= 1 ? b : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   const out = [];
   for(const run of runs){ let cur = [];
+    const flush = () => { if(cur.length > 1) out.push(cur); cur = []; };
     for(let i = 0; i < run.length; i++){
-      if(i && nearAny(g, run[i - 1], 2) && nearAny(g, run[i], 2)){ if(cur.length > 1) out.push(cur); cur = [run[i]]; continue; }
-      cur.push(run[i]);
+      if(!i){ cur.push(run[0]); continue; }
+      const a = run[i - 1], b = run[i];
+      if(g && nearAny(g, a, 2) && nearAny(g, b, 2)){ flush(); cur = [b]; continue; }   // older entries: by their points
+      const k = keep(a, b);
+      if(k.length === 1 && k[0][0] === 0 && k[0][1] === 1){ cur.push(b); continue; }
+      k.forEach(([u, v], j) => { if(u > 0 || j){ flush(); cur = [lerp(a, b, u)]; } cur.push(lerp(a, b, v)); });
+      if(!k.length || k[k.length - 1][1] < 1){ flush(); cur = [b]; }
     }
-    if(cur.length > 1) out.push(cur);
+    flush();
   }
   return out;
 }
@@ -273,9 +330,9 @@ export const removedLen = plan => removedOf(plan).reduce((s, x) => s + lenOf(x.p
 export function effPct(tr, plan){
   // 01.12.2026: count only the route that is still in the order – removed sections are neither "to do" nor "done"
   // (before: done minus removed length, which left a few % for streets touching a removed piece, e.g. Hemmingen 2 % with 0 m walked)
-  const g = rmGrid(plan); if(!g.size || !tr || !tr.samples) return tr ? tr.pct() : 0;
-  let n = 0, d = 0;
-  tr.samples.forEach((s, i) => { if(nearAny(g, s, 2)) return; n++; if(tr.isDone(i)) d++; });
+  if(!tr || !tr.samples || !anyRemoved(plan)) return tr ? tr.pct() : 0;
+  const m = removedMask(plan); let n = 0, d = 0;
+  tr.samples.forEach((s, i) => { if(m[i]) return; n++; if(tr.isDone(i)) d++; });
   return n ? Math.round(100 * d / n) : 100;
 }
 
@@ -283,7 +340,12 @@ export function effPct(tr, plan){
 // withRemoved = false (admin maps): removed sections stay out – they are not walked and must not turn green (01.12.2026)
 export function addSkips(tr, plan, withRemoved = true){
   if(!tr || !plan) return tr;
-  for(const s of plan.skipped || []) if(s && Array.isArray(s.pts) && s.pts.length > 1 && (withRemoved || !s.removed)) tr.addTrack(s.pts);
+  let nav = null;
+  for(const s of plan.skipped || []){
+    if(!s || !Array.isArray(s.pts) || s.pts.length < 2 || (!withRemoved && s.removed)) continue;
+    if(segOk(plan, s) && tr.markIdx){ nav = nav || makeNav(plan); const P = nav.posOf; let a = nav.sampleAt(s.seg[0]); if(P[a] < s.seg[0] - 1e-9) a++; tr.markIdx(a, nav.sampleAt(s.seg[1])); }
+    else tr.addTrack(s.pts);
+  }
   return tr;
 }
 
