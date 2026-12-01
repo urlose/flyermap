@@ -2,7 +2,7 @@ import L from 'leaflet';
 import Planner from '../../admin/planner.js';
 import { gridRectsUpTo } from './drivezone.js';
 import { DEFAULT_RADIUS_KM, MIN_RADIUS_KM, MAX_RADIUS_KM, radiusFromPlans, manualOutsideCircle } from './circlearea.js';
-import { applyRole, isCoord, loadAdmins, adminName, selectWorkers, refLinkCardHtml, bindRefLink, inviteRoleHtml, bindInviteRole, inviteRoleValues, adminsCardHtml, bindAdminsCard } from './coord.js';
+import { applyRole, isCoord, isLead, leadErr, leadLogHtml, loadAdmins, adminName, selectWorkers, refLinkCardHtml, bindRefLink, inviteRoleHtml, bindInviteRole, inviteRoleValues, adminsCardHtml, bindAdminsCard } from './coord.js';
 import { savedMailboxCounts } from './savecounts.js';
 import { t, I } from './i18n.js';
 import { sb, store, $, esc, css, hav, fmtDist, fmtH, fmtHm, fmtN, fmtDay, fmtDT, ago, waLink, telLink, loopPath, deMobile, loc, reversePlace, placeArea, errText } from './core.js';
@@ -421,7 +421,7 @@ function viewSettings(){
         <textarea class="in" id="botRules" rows="5" maxlength="4000" placeholder="${esc(t('botRulesPh'))}"></textarea>
         <button class="btn primary small" id="botSave" style="margin-top:10px;width:auto">${esc(t('save'))}</button>
       </div>` : ''}
-      ${adminsCardHtml(A.admins, A.user && A.user.id)}
+      ${adminsCardHtml(A.admins, A.user && A.user.id, A.tasks)}
       <h2 class="sec">${esc(t('accountSettings'))}</h2>
       <div class="card" style="display:block">
         <div class="person-row" style="padding-top:0">${avatar()}<div><b>${esc(A.user?.phone ? '+' + A.user.phone.replace(/^\+/, '') : (A.user?.email || ''))}</b><span>${esc(t('admin'))}</span></div></div>
@@ -435,7 +435,7 @@ function viewSettings(){
     </div>`);
   // section index on top: one chip per section, a tap scrolls there (no section is hidden)
   secNav($('#setNav'));
-  bindAdminsCard(async () => { A.admins = await loadAdmins(); viewSettings(); }, toast, errText);
+  bindAdminsCard(async () => { A.admins = await loadAdmins(); viewSettings(); }, toast, errText, tid => viewTask(tid));
   store.get('theme').then(v => { A.theme = v; document.querySelectorAll('[data-theme-set]').forEach(b => { const on = b.dataset.themeSet === (v || 'system'); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); });
   bindLegal(viewSettings);
   if($('#botCard')){
@@ -836,11 +836,13 @@ function cpAdmin(c, color, multi, plan, reload){
       const { error } = await sb.from('task_plans').update({ skipped:fn(fresh.skipped || []) }).eq('id', plan.id); if(error){ err.textContent = errText(error); return; }
       mk.closePopup(); reload();
     };
-    const bc = el.querySelector('[data-cpclose]'); if(bc) bc.onclick = () => { bc.disabled = true; save(sk => [...sk, ...zoneEnt('Erledigt')]); };
+    // a team lead closes / opens through the checked function (logged); admins write the entries directly
+    const viaLead = async (add, openAt) => { const { error } = await sb.rpc('lead_cp', { p_plan:plan.id, p_add:add, p_open_at:openAt, p_cp:cpTag(c) }); if(error){ err.textContent = leadErr(error, errText); return; } mk.closePopup(); reload(); };
+    const bc = el.querySelector('[data-cpclose]'); if(bc) bc.onclick = () => { bc.disabled = true; if(isLead()) viaLead(zoneEnt('Erledigt').map(x => ({ pts:x.pts, seg:x.seg, pl:x.pl, cp:x.cp })), []); else save(sk => [...sk, ...zoneEnt('Erledigt')]); };
     const br = el.querySelector('[data-cprm]'); if(br) br.onclick = async () => { br.disabled = true; const e = await removeRuns(withTwins(plan, zoneEnt('Entfernt', { removed:true })), [...rmKeys, ...doneKeys]); if(e){ err.textContent = errText(e); br.disabled = false; } else mk.closePopup(); };
     const bp = el.querySelector('[data-cppiece]'); if(bp) bp.onclick = () => { mk.closePopup(); if(m) cpPieceMode(m, c, plan, runs => removeRuns(withTwins(plan, runs.map(r => ({ at:new Date().toISOString(), by:'Admin', why:'Entfernt', removed:true, part:true, cp:cpTag(c), pts:densify(r.pts), seg:r.q, pl:plan.path.length }))), [])); };
     const bs = el.querySelector('[data-cprestore]'); if(bs) bs.onclick = async () => { bs.disabled = true; const e = await restoreRemoved(plan.id, rmKeys); if(e){ err.textContent = errText(e); bs.disabled = false; return; } mk.closePopup(); try{ await loadTasks(); }catch{} reload(); };
-    const bo = el.querySelector('[data-cpopen]'); if(bo) bo.onclick = () => { bo.disabled = true; save(sk => sk.filter(x => !(x && doneKeys.includes(skKey(x))))); };
+    const bo = el.querySelector('[data-cpopen]'); if(bo) bo.onclick = () => { bo.disabled = true; if(isLead()) viaLead([], doneE.map(x => x.at).filter(Boolean)); else save(sk => sk.filter(x => !(x && doneKeys.includes(skKey(x))))); };
   });
   mk.on('popupclose', () => { if(hl){ hl.remove(); hl = null; } });
   return mk;
@@ -990,7 +992,8 @@ function botDraftHtml(h){
 }
 async function viewHelpInbox(showDone){
   if(A.bot == null){ try{ const { data } = await sb.rpc('get_bot'); A.bot = !!(data && data.enabled); }catch{ A.bot = false; } }
-  const all = await loadHelp(), list = all.filter(h => showDone || h.status === 'open'), nDone = all.length - all.filter(h => h.status === 'open').length;
+  const mineT = tid => !isLead() || ((A.tasks.find(x => x.id === tid) || {}).lead_id === (A.user && A.user.id));   // a team lead: only his orders
+  const all = (await loadHelp()).filter(h => mineT(h.task_id)), list = all.filter(h => showDone || h.status === 'open'), nDone = all.length - all.filter(h => h.status === 'open').length;
   A.helpOpen = all.filter(h => h.status === 'open').length; setBadges();
   const when = d => new Date(d).toLocaleString(I.lang, { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
   const rs = r => t('hr_' + r) === 'hr_' + r ? r : t('hr_' + r);
@@ -999,7 +1002,7 @@ async function viewHelpInbox(showDone){
   try{ const ids = [...new Set([...(A.repTasks ? A.repTasks.keys() : []), ...(A.lateTasks || [])])];
     if(ids.length){ const { data } = await sb.from('task_plans').select('task_id,idx,worker_id,skipped,status,late_dates,late_ok').in('task_id', ids);
       (data || []).forEach(p => { workerSkips(p).filter(x => x.rep && !x.ok).forEach(x => reps.push({ ...x, p }));
-        if(p.worker_id && p.status === 'accepted' && p.late_dates && !p.late_ok) lates.push(p); }); } }catch{}
+        if(p.worker_id && p.status === 'accepted' && p.late_dates && !p.late_ok && mineT(p.task_id)) lates.push(p); }); reps = reps.filter(x => !isLead() || mineT(x.p.task_id)); } }catch{}
   reps.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   const tTitle = tid => { const tk = A.tasks.find(x => x.id === tid); return tk ? tk.title : ''; };
   const decide = reps.length || lates.length ? `<h2 class="sec" style="margin-top:4px">${esc(t('inbDecide'))}</h2><div class="list-card">
@@ -1031,7 +1034,7 @@ async function viewHelpInbox(showDone){
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = async () => {
     const box = b.closest('.help-item'), ans = box.querySelector('textarea').value.trim(); b.disabled = true;
     const { error } = await sb.rpc('help_resolve', { p_id:b.dataset.close, p_answer:ans, p_title:t('helpAnswerTitle') });
-    if(error){ b.disabled = false; toast(errText(error)); return; }
+    if(error){ b.disabled = false; toast(leadErr(error, errText)); return; }
     toast(t('saved')); viewHelpInbox(showDone);
   });
 }
@@ -2090,6 +2093,7 @@ async function viewTask(id){
         <div class="ov-t ov-wide" id="tZen" style="display:none"><span>${esc(t('zLabel'))}</span><b id="tZenB"></b><small>${esc(t('zHint'))}</small></div>
         ${tk.notes ? ov(t('note'), esc(tk.notes), '', 'ov-wide ov-text') : ''}
       </div>
+      ${tk.lead_id ? `<p class="small" id="tLead" style="margin:6px 0 0">${ICONS.users}${esc(tk.lead_id === (A.user && A.user.id) ? t('leadMine') : t('leadOf', { n:adminName(A.admins, tk.lead_id) }))}${isCoord() ? '' : ` · <button class="link small" id="tLeadX">${esc(t('leadRemove'))}</button>`}</p>` : ''}
       <div class="tool-row ov-acts"><button class="btn ghost small" id="tOnMap">${ICONS.map}${esc(t('showOnMap'))}</button><button class="btn ghost small" id="tRMap">${ICONS.route}${esc(t('rvBig'))}</button><button class="btn ghost small" id="tEdit2">${ICONS.edit}${esc(t('editTask'))}</button><button class="btn ghost small" id="tCustomerExport">${ICONS.map}${esc(t('customerGeoJSON'))}</button></div>
       <h2 class="sec" data-short="${esc(t('secMap'))}">${esc(t('secMapLong'))}</h2>
       <div class="mapbox" id="tMap" style="margin-top:0"></div>
@@ -2130,9 +2134,10 @@ async function viewTask(id){
         <div class="bar"><i id="pb${p.idx}"></i></div><span id="pf${p.idx}" style="margin-top:4px"></span><span class="small" id="pw${p.idx}">${planWalked(p, routes)}</span>${prevWorkers(p, routes)}
         ${p.worker_id ? `<div class="rr-status"><span class="pill ${(A.live || []).some(r => r.plan_id === p.id && !r.paused_at) ? 'live' : stCls(p)}">${(A.live || []).some(r => r.plan_id === p.id && !r.paused_at) ? esc(t('stLive')) + ' · ' : ''}${esc(stText(p))}${p.status === 'accepted' && (p.work_dates || []).length ? ' · ' + esc(p.work_dates.map(fmtDay).join(', ')) : ''}</span>${p.status === 'accepted' ? `<button class="link small" data-dates="${p.id}">${ICONS.edit}${esc(t('chgDates'))}</button>` : ''}</div>` : ''}
         ${p.worker_id && p.status === 'accepted' && p.late_dates && !p.late_ok ? `<div class="warnbox" style="margin:6px 0 0">${esc(t('lateAsk', { dl:fmtDay(tk.deadline), dates:(p.work_dates || []).map(fmtDay).join(', ') }))}<div class="tool-row" style="margin-top:6px"><button class="btn primary small" data-lateok="${p.id}">${esc(t('lateOk'))}</button><button class="btn ghost small" data-lateno="${p.id}">${esc(t('lateNo'))}</button></div></div>` : ''}
+        ${(() => { const r = (routes || []).find(r => r.plan_id === p.id && !r.ended_at && r.paused_at); return r ? `<div class="tool-row" style="margin:6px 0 0"><button class="btn ghost small" data-endp="${r.id}">${esc(t('endPaused'))}</button></div>` : ''; })()}
         ${w ? `<button class="rr-worker" data-wk="${w.id}">${avatar()}<span class="grow"><b>${esc(w.name)}</b><small>${esc(t('openWorker'))}</small></span><span class="rr-chev">›</span></button>
         <div class="rr-btns"><a class="btn ghost small" target="_blank" rel="noopener" href="${waLink(w.phone, invite(w))}">${ICONS.chat}${esc(t('write'))}</a><button class="btn ghost small" data-swap="${p.id}">${ICONS.users}${esc(t('swapWorker'))}</button></div>` : ''}
-        <div class="rr-swap" id="sw${p.id}" ${w && !(isCoord() && p.status === 'declined') ? 'hidden' : ''}><select class="in small" data-plan="${p.id}">${workerOptions(tk.start_lat, tk.start_lng, p.worker_id)}</select><span class="small muted">${esc(t('replaceHint'))}</span></div></div></div>`; }).join('') : `<p class="muted small">${esc(t('noPlans'))}</p>`}
+        <div class="rr-swap" id="sw${p.id}" ${w && !(isCoord() && !isLead() && p.status === 'declined') ? 'hidden' : ''}><select class="in small" data-plan="${p.id}">${workerOptions(tk.start_lat, tk.start_lng, p.worker_id)}</select><span class="small muted">${esc(t('replaceHint'))}</span></div></div></div>`; }).join('') : `<p class="muted small">${esc(t('noPlans'))}</p>`}
       <h2 class="sec">${esc(t('secTeam'))}</h2>
       ${team.length ? `<div class="list-card">${team.map(wid => { const w = wById(wid), mine = (plans || []).filter(p => p.worker_id === wid && p.status !== 'declined'), live = (A.live || []).some(r => r.worker_id === wid && r.task_id === id && !r.paused_at);
         return `<button class="lc-row" data-wk="${wid}">${avatar(w ? w.name : '?', live ? 'live' : '')}<span class="grow"><b>${esc(w ? w.name : '?')}</b><small class="muted">${esc(mine.map(p => t('planRoute', { n:p.idx + 1 }) + ' · ' + stText(p)).join(' · '))}${live ? ' · ' + esc(t('stLive')) : ''}</small></span>${ICONS.chevron}</button>`; }).join('')}</div>` : `<p class="muted small">${esc(t('teamNone'))}</p>`}
@@ -2173,6 +2178,14 @@ async function viewTask(id){
   liveWorkers(L.layerGroup().addTo(m), tk, plans, () => true);
   fit(m, b, 16);
   const assignPlan = async (p, wid) => {
+    if(isLead()){   // a team lead: any route of his order (or of an order nobody leads yet), through the checked function – logged
+      let left = null; const tr = PLAN_TR[p.id];
+      if(tr && p.days && p.days.length > 1){ try{ left = Math.max(1, dayProgress(p, tr).filter(x => x < 95).length); }catch{} }
+      const { error } = await sb.rpc('lead_assign_plan', { p_plan:p.id, p_worker:wid || null, p_days_left:left, p_title:t('newTaskTitle', { title:tk.title }),
+        p_body:t('newTaskBody', { date:tk.work_date ? fmtDay(tk.work_date) + ' · ' : '', mb:fmtN(p.mailboxes || 0), km:fmtDist(p.length_m || 0) }) });
+      if(error){ toast(leadErr(error, errText)); return false; }
+      p.worker_id = wid || null; p.status = 'offered'; if(!tk.lead_id){ tk.lead_id = A.user && A.user.id; } return true;
+    }
     if(isCoord()){
       if(!wid || (p.worker_id && p.status !== 'declined')){ toast(t('coordFreeOnly')); return false; }
       let left = null; const tr = PLAN_TR[p.id];
@@ -2246,10 +2259,21 @@ async function viewTask(id){
   });
   document.querySelectorAll('[data-swap]').forEach(bt => bt.onclick = () => { const b = document.getElementById('sw' + bt.dataset.swap); if(b) b.hidden = !b.hidden; });
   document.querySelectorAll('[data-wk]').forEach(bt => bt.onclick = () => viewWorker(bt.dataset.wk, () => viewTask(id)));
+  // a shift that stayed on pause: ended at the beginning of the pause (admins and the order's team lead; logged for the lead)
+  document.querySelectorAll('[data-endp]').forEach(bt => bt.onclick = async () => {
+    const r = (routes || []).find(x => x.id === bt.dataset.endp); if(!r) return;
+    if(!await confirmBox(t('endPaused'), t('endPausedQ', { n:nameOf(r.worker_id) || '?', t:fmtDT(r.paused_at) }), t('endPaused'))) return;
+    bt.disabled = true; const { error } = await sb.rpc('lead_end_paused', { p_route:r.id });
+    if(error){ bt.disabled = false; toast(leadErr(error, errText)); return; } toast(t('saved')); viewTask(id);
+  });
+  if($('#tLeadX')) $('#tLeadX').onclick = async () => { const { error } = await sb.from('tasks').update({ lead_id:null, lead_at:null }).eq('id', id); if(error){ toast(errText(error)); return; } tk.lead_id = null; toast(t('saved')); viewTask(id); };
+  // what the team lead did in this order
+  if(tk.lead_id) leadLogHtml(id, A.admins, fmtDT).then(h => { const pad = document.querySelector('.pad'); if(h && pad && A.curTask === id && !document.getElementById('leadLog')) pad.insertAdjacentHTML('beforeend', h); });
   // dates after the deadline: the admin approves them or sends the route back to the worker to pick other dates
-  document.querySelectorAll('[data-lateok]').forEach(bt => bt.onclick = async () => { bt.disabled = true; const { error } = await sb.from('task_plans').update({ late_ok:true }).eq('id', bt.dataset.lateok); if(error){ toast(errText(error)); bt.disabled = false; return; } toast(t('saved')); viewTask(id); });
+  document.querySelectorAll('[data-lateok]').forEach(bt => bt.onclick = async () => { bt.disabled = true; const { error } = isLead() ? await sb.rpc('lead_late', { p_plan:bt.dataset.lateok, p_ok:true }) : await sb.from('task_plans').update({ late_ok:true }).eq('id', bt.dataset.lateok); if(error){ toast(errText(error)); bt.disabled = false; return; } toast(t('saved')); viewTask(id); });
   document.querySelectorAll('[data-lateno]').forEach(bt => bt.onclick = async () => {
     const p = plans.find(x => x.id === bt.dataset.lateno); if(!p || !await confirmBox(t('lateNo'), t('lateNoQ', { dl:fmtDay(tk.deadline) }), t('lateNo'))) return;
+    if(isLead()){ const { error } = await sb.rpc('lead_late', { p_plan:p.id, p_ok:false, p_title:t('lateNoTitle', { title:tk.title }), p_body:t('lateNoBody', { dl:fmtDay(tk.deadline) }) }); if(error){ toast(leadErr(error, errText)); return; } toast(t('saved')); viewTask(id); return; }
     const { error } = await sb.from('task_plans').update({ status:'offered', work_dates:[], accepted_at:null }).eq('id', p.id); if(error){ toast(errText(error)); return; }
     await sb.from('notifications').insert({ worker_id:p.worker_id, kind:'assigned', task_id:id, plan_id:p.id, title:t('lateNoTitle', { title:tk.title }), body:t('lateNoBody', { dl:fmtDay(tk.deadline) }) });
     toast(t('saved')); viewTask(id);
