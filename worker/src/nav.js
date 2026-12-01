@@ -107,8 +107,9 @@ export function nearestOpen(plan, tracker, lat, lng){
 }
 export function dayProgress(plan, tracker){
   const nav = makeNav(plan), cnt = nav.days.map(() => [0, 0]);
-  for(let i = 0; i < tracker.samples.length; i++){ const k = nav.dayAt(nav.posOf[i]); cnt[k][1]++; if(tracker.isDone(i)) cnt[k][0]++; }
-  return cnt.map(([d, n]) => n ? Math.round(100 * d / n) : 0);
+  const g = rmGrid(plan);   // removed sections are not part of the day any more (a day that is removed completely counts as done)
+  for(let i = 0; i < tracker.samples.length; i++){ const k = nav.dayAt(nav.posOf[i]); if(g.size && nearAny(g, tracker.samples[i], 2)){ cnt[k][2] = 1; continue; } cnt[k][1]++; if(tracker.isDone(i)) cnt[k][0]++; }
+  return cnt.map(([d, n, r]) => n ? Math.round(100 * d / n) : r ? 100 : 0);
 }
 
 // Re-route the rest of a working day from where the walker is: the walker took their own way, so the open streets of the
@@ -270,15 +271,19 @@ export function cutRemoved(runs, plan){
 export const removedLen = plan => removedOf(plan).reduce((s, x) => s + lenOf(x.pts), 0);
 // progress of a route in % without its removed sections (the tracker counts them as walked)
 export function effPct(tr, plan){
-  const L = (plan && plan.length_m) || 0, rem = Math.min(removedLen(plan), L * .999), pct = tr.pct();
-  if(!(rem > 0) || !(L > 0)) return pct;
-  return Math.max(0, Math.min(100, Math.round((pct * L / 100 - rem) / (L - rem) * 100)));
+  // 01.12.2026: count only the route that is still in the order – removed sections are neither "to do" nor "done"
+  // (before: done minus removed length, which left a few % for streets touching a removed piece, e.g. Hemmingen 2 % with 0 m walked)
+  const g = rmGrid(plan); if(!g.size || !tr || !tr.samples) return tr ? tr.pct() : 0;
+  let n = 0, d = 0;
+  tr.samples.forEach((s, i) => { if(nearAny(g, s, 2)) return; n++; if(tr.isDone(i)) d++; });
+  return n ? Math.round(100 * d / n) : 100;
 }
 
 // pieces of the route a distributor marked as not needed: they count as done everywhere (progress, guidance, checkpoints)
-export function addSkips(tr, plan){
+// withRemoved = false (admin maps): removed sections stay out – they are not walked and must not turn green (01.12.2026)
+export function addSkips(tr, plan, withRemoved = true){
   if(!tr || !plan) return tr;
-  for(const s of plan.skipped || []) if(s && Array.isArray(s.pts) && s.pts.length > 1) tr.addTrack(s.pts);
+  for(const s of plan.skipped || []) if(s && Array.isArray(s.pts) && s.pts.length > 1 && (withRemoved || !s.removed)) tr.addTrack(s.pts);
   return tr;
 }
 

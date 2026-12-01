@@ -644,11 +644,11 @@ async function viewDayMap(routeId, back, keep){
   const ll = pts.map(p => [p.lat, p.lng]), col = (pl && pl.color) || '#2563EB', sp = Planner.walkRuns(pts), wr = sp.walk;
   let pct = null, fl = null, runs = [], runsPrev = [], cps = [], pctAll = null;
   if(pl && pl.path && pl.path.length > 1){
-    const tr = Planner.makeTracker(pl.path), trAll = addSkips(Planner.makeTracker(pl.path), pl), trPrev = Planner.makeTracker(pl.path);
+    const tr = Planner.makeTracker(pl.path), trAll = addSkips(Planner.makeTracker(pl.path), pl, false), trPrev = Planner.makeTracker(pl.path);
     if(ll.length > 1){ wr.forEach(a => { tr.addTrack(a); trAll.addTrack(a); }); runs = tr.runs(); pct = tr.pct(); }
     (prev || []).forEach(a => { if(a.length > 1){ trPrev.addTrack(a); trAll.addTrack(a); } });
     runsPrev = trPrev.runs();
-    if((prev || []).some(a => a.length > 1)) pctAll = trAll.pct();
+    if((prev || []).some(a => a.length > 1)) pctAll = effPct(trAll, pl);
     cps = checkpoints(pl, i => trAll.isDone(i));
     if(pl.boxes && pl.boxes.length && ll.length > 1){ const ct = Planner.makeBoxCounter(pl.boxes); wr.forEach(a => ct.visitAll(a)); fl = ct.count(); }
   }
@@ -803,12 +803,12 @@ async function viewTaskMap(id, back, keep){
       (byPlan[pid] = byPlan[pid] || []).push(...split[i].walk);
     });
     res = (plans || []).map(p => {
-      const tr = p.path && p.path.length > 1 ? addSkips(Planner.makeTracker(p.path), p) : null, kb = keptBoxes(p), ct = kb.length ? Planner.makeBoxCounter(kb) : null;
+      const tr = p.path && p.path.length > 1 ? addSkips(Planner.makeTracker(p.path), p, false) : null, kb = keptBoxes(p), ct = kb.length ? Planner.makeBoxCounter(kb) : null;
       // all tracks of the order count: streets of this route walked by somebody else are done too
       for(const pts of tracks){ if(tr) tr.addTrack(pts); if(ct) ct.visitAll(pts); }
       if(ct) adminDone(p).forEach(pts => ct.visitAll(pts));   // parts the admin closed as done (e.g. phone broken) count their mailboxes too
       const pct = tr ? effPct(tr, p) : 0, Lp = Math.max(0, (p.length_m || 0) - removedLen(p)); doneM += pct * Lp / 100; allM += Lp; if(ct){ flAll += ct.count(); hasFl = true; }
-      return { p, runs:tr ? tr.runs() : [], pct, fl:ct ? ct.count() : null, cps:tr ? checkpoints(p, i => tr.isDone(i)) : [] };
+      return { p, runs:tr ? cutRemoved(tr.runs(), p) : [], pct, fl:ct ? ct.count() : null, cps:tr ? checkpoints(p, i => tr.isDone(i)) : [] };
     });
     // houses along a route's tracks outside every planned route count for that route like planned ones
     offRuns = offRoute(tracks, plans);
@@ -2180,7 +2180,7 @@ async function viewTask(id){
     if(ps.length < 2 || !await confirmBox(t('mergeBtn'), t('mergeQ', { n:w ? w.name : '?', k:ps.length }), t('mergeBtn'))) return;
     bt.disabled = true;
     let left = 0, known = true;
-    for(const p of ps){ const tr = PLAN_TR[p.id]; if(!tr){ known = false; break; } try{ left += p.days && p.days.length > 1 ? dayProgress(p, tr).filter(x => x < 95).length : (tr.pct() < 95 ? 1 : 0); }catch{ known = false; } }
+    for(const p of ps){ const tr = PLAN_TR[p.id]; if(!tr){ known = false; break; } try{ left += p.days && p.days.length > 1 ? dayProgress(p, tr).filter(x => x < 95).length : (effPct(tr, p) < 95 ? 1 : 0); }catch{ known = false; } }
     for(let i = 1; i < ps.length; i++){
       const { error } = await sb.rpc('merge_plans', { p_keep:ps[0].id, p_other:ps[i].id, p_days_left:i === ps.length - 1 && known ? Math.max(1, left) : null });
       if(error){ toast(error.message); bt.disabled = false; return; }
@@ -2260,7 +2260,7 @@ async function viewTask(id){
   for(const p of plans || []){
     if((!allTracks.length && !(p.skipped || []).length) || !p.path?.length){ PROG._l = (PROG._l || 0) + (p.length_m || 0); continue; }
     byPlan[p.id] = byPlan[p.id] || [];
-    const tr = addSkips(Planner.makeTracker(p.path), p), kb = keptBoxes(p), ct = kb.length ? Planner.makeBoxCounter(kb) : null;
+    const tr = addSkips(Planner.makeTracker(p.path), p, false), kb = keptBoxes(p), ct = kb.length ? Planner.makeBoxCounter(kb) : null;
     allTracks.forEach(pts => { tr.addTrack(pts); if(ct) ct.visitAll(pts); });
     if(ct) adminDone(p).forEach(pts => ct.visitAll(pts));
     PLAN_TR[p.id] = tr;
@@ -2273,7 +2273,7 @@ async function viewTask(id){
       const re = $('#prest' + p.idx); if(re) re.textContent = restMin > 1 ? t('restLine', { km:fmtDist(restM), h:fmtHm(restMin) }) : t('restNone');
       const rb = $('#pred' + p.idx); if(rb && restMin > 1 && dp.some(x => x > 0)) rb.classList.remove('hidden');
     }catch{}   // also streets of this route walked by somebody else
-    tr.runs().forEach(run => L.polyline(run, { color:GREEN_C(), weight:6, opacity:.95 }).addTo(doneLayer));
+    cutRemoved(tr.runs(), p).forEach(run => L.polyline(run, { color:GREEN_C(), weight:6, opacity:.95 }).addTo(doneLayer));
     const pct = effPct(tr, p); const el = $('#pp' + p.idx); if(el) el.textContent = '· ' + t('done', { p:pct }); const bar = $('#pb' + p.idx); if(bar) bar.style.width = pct + '%';
     const pf = $('#pf' + p.idx); if(pf && ct) pf.textContent = t('flyersDone', { a:fmtN(ct.count()), b:fmtN(ct.total) }) + (ct.total ? ' · ' + Math.round(ct.count() / ct.total * 100) + ' %' : '');
     if(ct){ flSum += ct.count(); flHas = true; }
