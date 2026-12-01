@@ -38,20 +38,21 @@ const DONE_TX = () => ({ de:{ chip:'Erledigte', tag:'erledigt' }, ru:{ chip:'В�
 
 const GREEN_C = () => css('--color-map-route-completed') || '#16A34A';   // done parts: the theme's "completed" colour
 const APP_LINK = 'https://urlose.github.io/flyermap/app/';
-// e-mail admins: change the password (e.g. the first one they got from the master admin)
-document.addEventListener('click', e => {
-  if(!e.target.closest || !e.target.closest('#aPw')) return;
-  const mo = modal(`<h2>${esc(t('pwChange'))}</h2><label class="f">${esc(t('pwNew'))}</label><input class="in" id="pw1" type="password" autocomplete="new-password">
+// e-mail admins: change the password (e.g. the first one they got from the master admin); first = coming from the
+// invitation / reset e-mail of Supabase (01.12.2026): no way back without a password
+export function askPassword(first){
+  const mo = modal(`<h2>${esc(t(first ? 'pwFirst' : 'pwChange'))}</h2>${first ? `<p class="small muted">${esc(t('pwFirstHint'))}</p>` : ''}<label class="f">${esc(t('pwNew'))}</label><input class="in" id="pw1" type="password" autocomplete="new-password">
     <label class="f">${esc(t('pwAgain'))}</label><input class="in" id="pw2" type="password" autocomplete="new-password">
-    <button class="btn primary" id="pwOk" style="margin-top:12px">${esc(t('save'))}</button><button class="btn ghost" id="pwX">${esc(t('cancel'))}</button><div class="err" id="pwErr"></div>`);
-  mo.querySelector('#pwX').onclick = () => mo.remove();
+    <button class="btn primary" id="pwOk" style="margin-top:12px">${esc(t('save'))}</button>${first ? '' : `<button class="btn ghost" id="pwX">${esc(t('cancel'))}</button>`}<div class="err" id="pwErr"></div>`);
+  if(mo.querySelector('#pwX')) mo.querySelector('#pwX').onclick = () => mo.remove();
   mo.querySelector('#pwOk').onclick = () => busy(mo.querySelector('#pwOk'), async () => {
     const a = mo.querySelector('#pw1').value, b = mo.querySelector('#pw2').value, er = mo.querySelector('#pwErr');
     if(a.length < 8){ er.textContent = t('pwShort'); return; } if(a !== b){ er.textContent = t('pwDiff'); return; }
     const { error } = await sb.auth.updateUser({ password:a }); if(error){ er.textContent = error.message; return; }
     mo.remove(); toast(t('saved'));
   });
-});
+}
+document.addEventListener('click', e => { if(e.target.closest && e.target.closest('#aPw')) askPassword(false); });
 document.addEventListener('click', async e => { if(!e.target.closest || !e.target.closest('#invCp')) return; const v = ($('#invLink') || {}).value; try{ await navigator.clipboard.writeText(v); toast(t('copied')); }catch{ toast(v); } });
 // until SMS login works: the admin creates a worker account and hands over its login link (the worker sets name, phone, cities)
 document.addEventListener('click', e => {
@@ -2468,13 +2469,20 @@ async function demoLive(msg){
 }
 
 /* ---------- auth ---------- */
-export function viewAdminLogin(onBack){
+export async function viewAdminLogin(onBack){
+  // already signed in (e.g. the invitation link was opened before): straight into the panel
+  try{ const { data:{ session } } = await sb.auth.getSession(); if(session && await bootAdmin()) return; }catch{}
   plain(`<button class="link back-link" id="bk">← ${esc(t('back'))}</button>
     <h1 class="hero">${esc(t('adminLogin'))}</h1>
     <label class="f">${esc(t('email'))}</label><input class="in" id="aEmail" type="email" autocomplete="username">
     <label class="f">${esc(t('password'))}</label><input class="in" id="aPass" type="password" autocomplete="current-password">
     <button class="btn primary" id="aLogin" style="margin-top:18px">${esc(t('login'))}</button>
+    <button class="link small" id="aForgot" style="margin-top:12px">${esc(t('pwForgot'))}</button>
     <div class="err" id="aErr"></div>`);
+  // password forgotten / never set: Supabase sends a link; it opens the app, which asks for the new password
+  $('#aForgot').onclick = async () => { const em = $('#aEmail').value.trim(); if(!/^\S+@\S+\.\S+$/.test(em)){ $('#aErr').textContent = t('pwMailNeed'); $('#aEmail').focus(); return; }
+    $('#aForgot').disabled = true; const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo:APP_LINK }); $('#aForgot').disabled = false;
+    $('#aErr').textContent = error ? error.message : ''; if(!error) toast(t('pwMailSent', { e:em })); };
   $('#bk').onclick = onBack;
   const creds = () => ({ email:$('#aEmail').value.trim(), password:$('#aPass').value });
   $('#aLogin').onclick = async () => { $('#aErr').textContent = ''; const { error } = await sb.auth.signInWithPassword(creds()); if(error){ $('#aErr').textContent = error.message === 'Invalid login credentials' ? t('badLogin') : error.message; return; } const ok = await bootAdmin(); if(!ok) $('#aErr').textContent = t('adminNoAccess'); };

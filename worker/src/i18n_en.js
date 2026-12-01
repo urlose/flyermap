@@ -250,3 +250,4 @@ Object.assign(T.en, { cpPiece:'Remove only a piece', cpPieceTitle:'Remove a piec
 Object.assign(T.en, { cityReq:'City (required)', citiesEdit:'Edit cities', cityAdd:'Add city', noCityWarn:'No city set – free orders cannot be sorted by distance. Add one below under “Settings”.', cityNeeded:'Please add at least one city where you can work – the nearest orders then come first.' });
 Object.assign(T.en, { cpTwin:'the way back on the same street ({m}) goes out too' });
 Object.assign(T.en, { capOver:'Places are taken whole (nearest first), the last one too: {n} flyers more than ordered.' });
+Object.assign(T.en, { pwFirst:'Set your own password', pwFirstHint:'You will sign in with your e-mail and this password.', pwForgot:'Forgot the password / none yet?', pwMailNeed:'Enter the e-mail first.', pwMailSent:'Link sent to {e} – please open the e-mail.' });

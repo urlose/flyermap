@@ -331,3 +331,6 @@ Object.assign(T.de, { cpTwin:'Rückweg auf derselben Straße ({m}) geht mit raus
 Object.assign(T.ru, { cpTwin:'обратный проход по той же улице ({m}) тоже уберётся' });
 Object.assign(T.de, { capOver:'Orte werden ganz genommen (nächste zuerst) – der letzte auch: {n} Flyer mehr als bestellt.' });
 Object.assign(T.ru, { capOver:'Посёлки берутся целиком (ближайшие первыми), последний тоже: на {n} флаеров больше заказанного.' });
+// admin login from the Supabase e-mail (01.12.2026)
+Object.assign(T.de, { pwFirst:'Eigenes Passwort festlegen', pwFirstHint:'Damit meldest du dich künftig mit deiner E-Mail an.', pwForgot:'Passwort vergessen / noch keins?', pwMailNeed:'Bitte zuerst die E-Mail eingeben.', pwMailSent:'Link gesendet an {e} – bitte E-Mail öffnen.' });
+Object.assign(T.ru, { pwFirst:'Задай свой пароль', pwFirstHint:'С ним ты будешь входить по своему e-mail.', pwForgot:'Забыли пароль / его ещё нет?', pwMailNeed:'Сначала введи e-mail.', pwMailSent:'Ссылка отправлена на {e} – открой письмо.' });

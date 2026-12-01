@@ -11,6 +11,7 @@ import { UI, applyTheme, initOffline, startVersionWatch } from './ui.js';
 import { W, bootWorker, workerTab, acceptToken } from './worker.js';
 import { adminHooks, loadAdmin } from './adminload.js';
 import { viewLogin, switchRole, viewJoinLink } from './auth.js';
+const BOOT_HASH = location.hash;   // the Supabase client removes the session from the address while starting
 
 // language switch anywhere
 document.addEventListener('click', async e => {
@@ -53,6 +54,11 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener && matchMedia('(pref
   // invitation link of a firm without SMS: …/app/?neu=CODE → the worker creates the own account
   let neu = null; try{ neu = new URL(location.href).searchParams.get('neu'); if(neu) history.replaceState(null, '', location.pathname); }catch{}
   if(neu && /^[A-Za-z0-9]{4,16}$/.test(neu)){ const role0 = await store.get('role'); if(!(await store.get('token')) || role0 === 'admin') return viewJoinLink(neu); }
+  // link from a Supabase e-mail (invitation of an admin / team lead, password reset): the session comes in the address –
+  // straight into the panel, then the person sets the own password (01.12.2026, before: the login form was shown)
+  // also: signed in through such a link before, but the app never chose a role (no role stored yet)
+  const authLink = /(^|[#&])(access_token|type)=/.test(BOOT_HASH) || (!(await store.get('role')) && (() => { try{ return !!localStorage.getItem('fm-admin-auth'); }catch{ return false; } })()), firstPw = /type=(invite|recovery)/.test(BOOT_HASH);
+  if(authLink){ try{ const ad = await loadAdmin(); if(await ad.bootAdmin()){ if(BOOT_HASH.includes('access_token')) history.replaceState(null, '', location.pathname + '#tasks'); if(firstPw) ad.askPassword(true); return; } }catch{} }
   const role = await store.get('role');
   if(role === 'admin'){ let ok = false; try{ ok = await (await loadAdmin()).bootAdmin(); }catch{} if(ok) return; }
   if(role !== 'admin' && await bootWorker()) return;
