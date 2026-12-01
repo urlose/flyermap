@@ -849,7 +849,11 @@ export function createPlanService(cache){
             items.push({ai,i:q.i,min:m,ring:Math.max(1,Math.ceil(m)),mb:q.mailboxes,dist:q.distance});
           }
         });
-        items.sort((x,y)=>x.ring-y.ring||x.min-y.min||x.dist-y.dist);
+        // 01.12.2026 (Asad, Linnich): places WHOLE, one after the other – the main town first, then the places nearest by car (their
+        // nearest street); inside a place by walking distance from where it is entered. Before: all streets of all places in 1-minute
+        // rings by car – every village got only its near edge (Boslar one street, Gevenich nearly nothing, a long street left out).
+        const reach=new Map(); for(const it of items){ const a=areas[it.ai], v=a.isMain?-1:it.min; if(!reach.has(it.ai)||v<reach.get(it.ai))reach.set(it.ai,v); }
+        items.sort((x,y)=>reach.get(x.ai)-reach.get(y.ai)||x.ai-y.ai||x.dist-y.dist||x.min-y.min);
         return {areas,items,skippedMb,failed};
       }
       const layout=budget._driveLayout||await prepareLayout();
@@ -895,16 +899,17 @@ export function createPlanService(cache){
       // the rest of the budget by nearness: later streets that still fit are added one by one (Cem: fill until it is really used up)
       const firstOut=best.c;
       // the rest of the budget by nearness – only inside the first ring that is not complete (Cem: the last drive-time step)
-      let nextCost=null; const nextList=[]; const ringNow=best.c<maxC?items[best.c].ring:null;
+      // 01.12.2026: only inside the place that is not complete yet (the order is place by place now), not streets of the next places
+      let nextCost=null; const nextList=[]; const ringNow=best.c<maxC?items[best.c].ring:null, areaNow=best.c<maxC?items[best.c].ai:null;
       if(ringNow!=null){ let tries=0; const perMb=best.mb>0?best.walk/best.mb:3, used=new Set(best.res.map(r=>r.ai));
-        for(let k=best.c;k<maxC&&items[k].ring===ringNow&&tries<25;k++){
+        for(let k=best.c;k<maxC&&items[k].ai===areaNow&&tries<25;k++){
           const it=items[k], est=it.mb*perMb+(used.has(it.ai)?0:rideTo(areas[it.ai]));   // rough cost first: only plausible streets are planned
           if(best.mb+it.mb>limF||(best.total+est*.8)*calib>limH)continue;
           tries++; await yieldPlanning(); if(stale())return {skipped:true};
           const e=evalPrefix(best.c,[...best.extra,k]); if(fits(e)){best=e;used.add(it.ai);}
         }
         // what the remaining streets of this ring would cost (planned, incl. the ride to a new area), cheapest first
-        const rest=[]; for(let k=best.c;k<maxC&&items[k].ring===ringNow;k++)if(!best.extra.includes(k))rest.push(k);
+        const rest=[]; for(let k=best.c;k<maxC&&items[k].ai===areaNow;k++)if(!best.extra.includes(k))rest.push(k);
         rest.sort((x,y)=>items[x].mb-items[y].mb);
         for(const k of rest.slice(0,6)){ await yieldPlanning(); if(stale())return {skipped:true}; const e=evalPrefix(best.c,[...best.extra,k]), it=items[k];
           nextList.push({area:areas[it.ai].name,ring:it.ring,mb:Math.round(it.mb),add_min:Math.round((e.total-best.total)*calib),new_area:!best.res.some(r=>r.ai===it.ai)}); }
@@ -1164,6 +1169,8 @@ export function createPlanService(cache){
             known:!!j.known,manual:!!j.manual,walk:!!j.walk,geom:j.geom||[],far:j.km>3,same:false});
         });
         const walkHops=jumps.reduce((m,j)=>m+(j?.walk?j.km*1000:0),0);
+        // the days add up to the person's minutes (each day is rounded on its own: a minute may be missing – put it on the last day)
+        { const ds=line.days||[], d=Math.round(bin.minutes)-ds.reduce((t,x)=>t+(x.minutes||0),0); if(ds.length&&d&&Math.abs(d)<=2)ds[ds.length-1].minutes+=d; }
         routes.push({...line,length_m:line.length_m+walkHops,w,idx:routes.length,place:[...new Set(its.map(x=>x.name))].join(' + '),
           parts,jumps:transfers,work_minutes:bin.walk,ride_minutes:bin.ride,minutes:bin.minutes});
         jumpsAll.push(...transfers);

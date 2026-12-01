@@ -64,9 +64,11 @@ if(mode === 'record'){
   }
   // Cem's rules on the real data
   assert.ok(v.real_roads && b.travel.known, 'real roads in the snapshot');
-  const rings = v.rings; let open = false;
-  for(const r of rings){ if(open) assert.equal(r.planned, 0, 'nothing from a ring after the first incomplete one: ' + r.min); if(r.planned < r.mb) open = true; }
-  assert.ok(rings.filter(r => r.min <= v.full_min).every(r => r.planned === r.mb), 'all rings up to ' + v.full_min + ' min complete');
+  // 01.12.2026 (Asad): places whole, nearest first – no more "ring by ring" (that cut every village at its edge). The rings up to the
+  // nearest places stay complete, and the same 32 h bring more flyers than the ring rule (5 804).
+  const rings = v.rings;
+  assert.ok(rings.filter(r => r.min <= 3).every(r => r.planned === r.mb), 'the first minutes (main town and the nearest places) complete');
+  if(file === pinned) assert.ok(plan.mailboxes >= 5804, 'at least as many flyers as ring by ring: ' + plan.mailboxes);
   assert.ok(b.actual_minutes <= v.max_minutes, 'hours are a hard ceiling: ' + b.actual_minutes + ' ≤ ' + v.max_minutes);
   assert.ok(plan.mailboxes <= 10000 && v.stop === 'hours', 'stopped by the hours');
   assert.equal(b.actual_minutes, b.work_minutes + b.travel.minutes, 'every ride once');
