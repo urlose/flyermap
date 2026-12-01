@@ -329,3 +329,5 @@ Object.assign(T.de, { cityReq:'Stadt (Pflicht)', citiesEdit:'Städte ändern', c
 Object.assign(T.ru, { cityReq:'Город (обязательно)', citiesEdit:'Изменить города', cityAdd:'Добавить город', noCityWarn:'Город не указан – свободные заказы нельзя отсортировать по близости. Добавьте ниже в «Настройках».', cityNeeded:'Укажи хотя бы один город, где можешь работать, – тогда ближайшие заказы будут сверху.' });
 Object.assign(T.de, { cpTwin:'Rückweg auf derselben Straße ({m}) geht mit raus' });
 Object.assign(T.ru, { cpTwin:'обратный проход по той же улице ({m}) тоже уберётся' });
+Object.assign(T.de, { capOver:'Orte werden ganz genommen (nächste zuerst) – der letzte auch: {n} Flyer mehr als bestellt.' });
+Object.assign(T.ru, { capOver:'Посёлки берутся целиком (ближайшие первыми), последний тоже: на {n} флаеров больше заказанного.' });

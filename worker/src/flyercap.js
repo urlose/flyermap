@@ -1,8 +1,8 @@
 // Smaller print run in a time-first order (18.11.2026). The full plan inside the circle comes first; when the admin enters
 // fewer flyers, mailboxes are taken out place by place and the routes are planned again for what stays.
-// Rules: circle (centre, radius) unchanged; the main town has priority; cut first in the nearby places with the most
-// flyers (largest first, down to a common level); keep a presence in every selected place while possible; inside a place
-// the streets farthest from the start go first. Pure functions, tested in test/flyercap.mjs.
+// Rules: circle (centre, radius) unchanged; the main town has priority; nearby places are kept whole, nearest first, the last
+// one too (a little over the print run); farther places are left out. Inside a place cut only when it is far too big: the
+// streets farthest from the start go first. Pure functions, tested in test/flyercap.mjs.
 import { cellOf } from './zensus.js';
 
 export const boxKey = b => (+b[0]).toFixed(6) + ',' + (+b[1]).toFixed(6);
@@ -41,28 +41,30 @@ export function attribute(boxes, places, start){
   });
 }
 
-// mailboxes per place -> how many each place keeps
-// floor = presence in a place: at least 15 % of it, at least 20 mailboxes (never more than it has)
-export function allocate(counts, target){
+// mailboxes per place -> how many each place keeps (01.12.2026, Asad): places are taken WHOLE, the main town first, then the
+// nearby places nearest first; the place where the print run is reached is taken whole as well (a little more than ordered),
+// places farther away are left out. Before: every place was cut down to a common level with a "presence" of 15 % – a village
+// got one street (Linnich: Boslar, Gevenich). dist: id -> distance from the start (any unit, only the order counts).
+// Only when the last place would overshoot by more than OVER of the print run, it is cut (its streets nearest to the start) –
+// and only when that part is worth it (≥ 30 % of the place, ≥ 150 mailboxes); else it is left out and the next place is tried.
+export const OVER = 0.15;
+export function allocate(counts, target, dist){
   const ids = Object.keys(counts), total = ids.reduce((s, id) => s + counts[id].n, 0), quota = {};
   ids.forEach(id => quota[id] = counts[id].n);
-  let need = total - Math.max(0, target);
-  if(need <= 0) return quota;
-  const others = ids.filter(id => !counts[id].main), mains = ids.filter(id => counts[id].main);
-  const floor = id => Math.min(counts[id].n, Math.max(20, Math.ceil(counts[id].n * 0.15)));
-  // water level: every place above the level is cut to it (largest first), never below its floor
-  const fill = (list, lo, amount) => {
-    const cut = L => list.reduce((s, id) => s + Math.max(0, quota[id] - Math.max(L, lo(id))), 0);
-    const can = cut(0); if(can <= 0) return 0;
-    if(amount >= can){ list.forEach(id => quota[id] = Math.min(quota[id], lo(id))); return can; }
-    let a = 0, b = Math.max(...list.map(id => quota[id]));
-    for(let i = 0; i < 60; i++){ const m = (a + b) / 2; if(cut(m) > amount) a = m; else b = m; }
-    list.forEach(id => quota[id] = Math.min(quota[id], Math.max(b, lo(id))));
-    return amount;
-  };
-  need -= fill(others, floor, need);            // 1. nearby places down to their floor, biggest first
-  if(need > 0) need -= fill(others, () => 0, need);   // 2. still too much: the presence goes too (biggest first)
-  if(need > 0) need -= fill(mains, () => 0, need);    // 3. only then the main town
+  if(total <= Math.max(0, target)) return quota;
+  ids.forEach(id => quota[id] = 0);
+  let rest = Math.max(0, target);
+  const mains = ids.filter(id => counts[id].main), others = ids.filter(id => !counts[id].main);
+  for(const id of mains){ quota[id] = Math.min(counts[id].n, rest); rest -= quota[id]; }   // the main town as far as the print run goes
+  const dd = id => dist && dist[id] != null ? dist[id] : 0;
+  others.sort((a, b) => dd(a) - dd(b) || counts[b].n - counts[a].n);
+  for(const id of others){
+    if(rest <= 0.5) break;
+    const n = counts[id].n;
+    if(n <= rest + 0.5 || n - rest <= OVER * target){ quota[id] = n; rest -= n; }   // whole (the last one may go a little over)
+    else if(rest >= Math.max(150, 0.3 * n)){ quota[id] = rest; rest = 0; }           // far too big: a real part of it (its streets nearest to the start)
+    // else: only a street or two would be left for it – not worth the trip, the next (smaller) place may fit
+  }
   return quota;
 }
 
@@ -81,18 +83,11 @@ export function chooseKeep(attributed, quota, start){
 
 // the whole step: full plan routes + places + target -> keep set and the report per place
 export function capPlan(routes, places, start, target){
-  const boxes = attribute(plannedBoxes(routes), places, start), counts = {};
-  for(const b of boxes){ (counts[b.place] = counts[b.place] || { n:0, main:b.main }).n += b.w; }
-  const quota = allocate(counts, target), keep = chooseKeep(boxes, quota, start);
-  // guarantee: never above the print run (rounding of fractional weights): drop the farthest boxes of the biggest nearby place
-  let kept = boxes.filter(b => keep.has(b.k)).reduce((s, b) => s + b.w, 0);
-  while(kept > target + 1e-6){
-    const per = new Map(); for(const b of boxes) if(keep.has(b.k)) per.set(b.place, (per.get(b.place) || 0) + b.w);
-    const ids = [...per.keys()], pick = ids.filter(id => !counts[id].main).sort((a, z) => per.get(z) - per.get(a))[0] ?? ids[0];
-    const far = boxes.filter(b => b.place === pick && keep.has(b.k)).sort((a, z) => d2(z.p, start) - d2(a.p, start))[0];
-    if(!far) break; keep.delete(far.k); kept -= far.w;
-  }
-  const report = Object.keys(counts).map(id => ({ id, main:counts[id].main, full:Math.round(counts[id].n), keep:Math.round(boxes.filter(b => b.place === id && keep.has(b.k)).reduce((s, b) => s + b.w, 0)) }));
+  const boxes = attribute(plannedBoxes(routes), places, start), counts = {}, dist = {};
+  for(const b of boxes){ (counts[b.place] = counts[b.place] || { n:0, main:b.main }).n += b.w; const v = d2(b.p, start); if(dist[b.place] == null || v < dist[b.place]) dist[b.place] = v; }   // a place is as near as its nearest house
+  const quota = allocate(counts, target, dist), keep = chooseKeep(boxes, quota, start);
+  // (01.12.2026) no trimming down to the exact print run any more: the last place is kept whole on purpose
+  const report = Object.keys(counts).map(id => ({ id, main:counts[id].main, d:dist[id] ?? 0, full:Math.round(counts[id].n), keep:Math.round(boxes.filter(b => b.place === id && keep.has(b.k)).reduce((s, b) => s + b.w, 0)) }));
   return { keep, report, total:Math.round(boxes.reduce((s, b) => s + b.w, 0)), place:new Map(boxes.map(b => [b.k, b.place])) };
 }
 

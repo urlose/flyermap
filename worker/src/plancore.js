@@ -602,7 +602,7 @@ export function createPlanService(cache){
       const ap = again.plan, kept = new Map();
       for(const b of plannedBoxes(ap.routes)){ const id = res.place.get(b.k) ?? '_main'; kept.set(id, (kept.get(id) || 0) + b.w); }
       ap.budget.cap = { ...info, cut:true, planned:ap.mailboxes,
-        places:res.report.map(x => ({ id:x.id, main:x.main, full:x.full, keep:x.keep, planned:Math.round(kept.get(x.id) || 0) })) };
+        places:res.report.map(x => ({ id:x.id, main:x.main, d:x.d, full:x.full, keep:x.keep, planned:Math.round(kept.get(x.id) || 0) })) };
       ap.dropped = droppedStreets(G, res.keep, new Set(plannedBoxes(fp.routes).map(b => b.k)));
       return again;
     },

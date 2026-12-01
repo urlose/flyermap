@@ -1604,7 +1604,7 @@ function viewCreate(edit){
     const capHtml = b => {
       const c = b.cap, max = c ? c.full_planned : b.planned, hh = m => fmtHm(Math.round(m || 0));
       const nameOf = x => { const pl = (d.capPlaces || []).find(y => y.id === x.id); return x.main ? (d.mainName || t('capMain')) + (pl && d.sugNames.get(pl.id) ? ' – ' + d.sugNames.get(pl.id) : '') : d.sugNames.get(x.id) || (pl ? t('sugUnnamed', { km:String(Math.round(hav(d.start.lat, d.start.lng, pl.lat, pl.lng) / 100) / 10).replace('.', ',') }) : t('capOther')); };
-      const rows = c && c.cut ? [...c.places].sort((a, z) => (z.main - a.main) || z.full - a.full) : [];
+      const rows = c && c.cut ? [...c.places].sort((a, z) => (z.main - a.main) || ((a.d ?? 0) - (z.d ?? 0)) || z.full - a.full) : [];   // main town, then nearest first (the order places are taken in)
       return `<div class="cap-box" id="capBox"><label class="f" for="cCap">${esc(t('capLabel', { max:fmtN(max) }))}</label>
         <div class="cap-in"><input class="in" type="number" id="cCap" min="1" max="${max}" step="10" inputmode="numeric" value="${d.budget.cap > 0 ? d.budget.cap : ''}" placeholder="${esc(fmtN(max))}">${d.budget.cap > 0 ? `<button class="btn ghost small" id="cCapAll">${esc(t('capAll'))}</button>` : ''}</div>
         <p class="small muted" style="margin:4px 0 0">${esc(t('capHint'))}</p>
@@ -1612,7 +1612,7 @@ function viewCreate(edit){
         ${c && c.cut ? `<table class="cap-table" id="capTable"><thead><tr><th>${esc(t('capPlace'))}</th><th>${esc(t('capFull'))}</th><th>${esc(t('capPlanned'))}</th></tr></thead><tbody>
           ${rows.map(x => `<tr data-cap="${esc(x.id)}" data-keep="${x.keep ?? ''}"><td>${esc(nameOf(x))}</td><td>${fmtN(x.full)}</td><td><b>${fmtN(x.planned)}</b>${x.planned < x.full ? ` <span class="small muted">(−${fmtN(x.full - x.planned)})</span>` : ''}</td></tr>`).join('')}
           </tbody><tfoot><tr><td>${esc(t('capTotal'))}</td><td>${fmtN(c.full_planned)}</td><td><b id="capSum">${fmtN(c.planned)}</b></td></tr><tr><td>${esc(t('capTime'))}</td><td>${hh(c.full_minutes)}</td><td><b>${hh(b.actual_minutes)}</b></td></tr></tfoot></table>
-          <p class="small muted" style="margin:4px 0 0">${esc(t('capDropped'))}</p>` : ''}</div>`;
+          <p class="small muted" style="margin:4px 0 0">${esc(t('capDropped'))}</p>${c.planned > c.target ? `<p class="small" style="margin:4px 0 0">${esc(t('capOver', { n:fmtN(c.planned - c.target) }))}</p>` : ''}` : ''}</div>`;
     };
     // 19.11.2026: hours of the plan – handing out incl. walking, car rides, total per person and team; why the target is not reached
     const driveHtml = b => { const v = b.drive, f1 = x => String(x).replace('.', ',');

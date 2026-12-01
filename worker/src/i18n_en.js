@@ -249,3 +249,4 @@ Object.assign(T.en, { openTasks:'Free orders', openTasksHint:'Nobody is assigned
 Object.assign(T.en, { cpPiece:'Remove only a piece', cpPieceTitle:'Remove a piece', cpPieceHint:'Tap the pieces that should leave the order.', cpPieceN:'{n} piece(s) · {m}', cpPieceGo:'Remove', cpPartInfo:'Partly removed ({p} %)', cpRestorePart:'Add removed back' });
 Object.assign(T.en, { cityReq:'City (required)', citiesEdit:'Edit cities', cityAdd:'Add city', noCityWarn:'No city set – free orders cannot be sorted by distance. Add one below under “Settings”.', cityNeeded:'Please add at least one city where you can work – the nearest orders then come first.' });
 Object.assign(T.en, { cpTwin:'the way back on the same street ({m}) goes out too' });
+Object.assign(T.en, { capOver:'Places are taken whole (nearest first), the last one too: {n} flyers more than ordered.' });
