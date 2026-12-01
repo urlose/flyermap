@@ -851,7 +851,8 @@ function cpAdmin(c, color, multi, plan, reload){
 // a whole order: every route in its colour, what has been covered in green, the GPS tracks of all days
 async function viewTaskMap(id, back, keep){
   const tk = A.tasks.find(x => x.id === id); if(!tk) return back();
-  const [{ data:plans }, { data:routes }] = await Promise.all([sb.from('task_plans').select('*').eq('task_id', id).order('idx'), sb.from('routes').select('*').eq('task_id', id)]);
+  const [{ data:plans }, { data:routes0 }] = await Promise.all([sb.from('task_plans').select('*').eq('task_id', id).order('idx'), sb.from('routes').select('*').eq('task_id', id)]);
+  let routes = routes0 || [];
   // The map opens at once with the plan and where the people are; the GPS points (many, for every day of the order) are
   // loaded behind it – then what is done, the tracks and the checkpoints are filled in.
   let tracks = [], drives = [], byPlan = {}, res = [], offRuns = [], doneM = 0, allM = 0, flAll = 0, hasFl = false, loading = true;
@@ -874,9 +875,15 @@ async function viewTaskMap(id, back, keep){
     offRuns = offRoute(tracks, plans);
   };
   const cached = (routes || []).every(r => r.track_deleted_at || (r.ended_at && PTS.has(r.id)));
-  const loadSplit = async () => (await Promise.all((routes || []).map(r => r.track_deleted_at ? [] : routePoints(r).catch(() => [])))).map(p => Planner.walkRuns(p));
+  // running sessions: their points are kept here and only the new ones are fetched on every refresh (02.12.2026)
+  const RUN = new Map();
+  const runPoints = async r => { const have = RUN.get(r.id) || [], last = have.length ? have[have.length - 1].t : null;
+    let q = sb.from('route_points').select('t,lat,lng').eq('route_id', r.id).order('t').limit(1000); if(last != null) q = q.gt('t', last);
+    const { data, error } = await q; if(error) throw error; if(!last && (data || []).length >= 1000){ const all = await fetchPoints(r.id); RUN.set(r.id, all); return all; }
+    const all = have.concat(data || []); RUN.set(r.id, all); return all; };
+  const loadSplit = async () => (await Promise.all((routes || []).map(r => r.track_deleted_at ? [] : (r.ended_at ? routePoints(r) : runPoints(r)).catch(() => RUN.get(r.id) || [])))).map(p => Planner.walkRuns(p));
   if(cached){ compute(await loadSplit()); loading = false; } else compute([]);
-  const walked = (routes || []).reduce((a, r) => a + (r.distance_m || 0), 0), days = new Set((routes || []).map(dayKey)).size;
+  let walked = (routes || []).reduce((a, r) => a + (r.distance_m || 0), 0), days = new Set((routes || []).map(dayKey)).size, busyLive = false;
   const manFl = tk.flyers_done != null, WCOLS = ['#2563EB', '#DB2777', '#059669', '#D97706', '#7C3AED', '#0891B2', '#DC2626', '#65A30D'];
   const byWorker = (() => { const m = {}; (routes || []).forEach(r => { if(!r.worker_id) return; (m[r.worker_id] = m[r.worker_id] || { id:r.worker_id, m:0 }).m += r.distance_m || 0; });
     const arr = Object.values(m).sort((a, b) => b.m - a.m), tot = arr.reduce((a, x) => a + x.m, 0);
@@ -946,9 +953,18 @@ async function viewTaskMap(id, back, keep){
   };
   m = openMapView(opts);
   // after openMapView (it clears the timers of the previous screen)
-  every(30000, async () => {
+  every(20000, async () => {
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
     try{ const { data } = await sb.from('routes').select('id,worker_id,started_at,ended_at,break_s,adj_s,together_s,paused_at,distance_m,last30_m').eq('task_id', id).gte('started_at', d0.toISOString()); if(data) today = data.filter(r => dayKey(r) === todayKey()); }catch{}
+    // the GPS tracks grow while people walk: new points, new sessions → done / tracks / checkpoints again, without a reload (02.12.2026)
+    if(!loading && !busyLive && $('#rvMap')){ busyLive = true; try{
+      const { data:rs } = await sb.from('routes').select('*').eq('task_id', id);
+      const before = routes.map(r => r.id + (r.ended_at ? 'e' : '')).join(), nRun = [...RUN.values()].reduce((a, x) => a + x.length, 0);
+      if(rs && (rs.some(r => !r.ended_at) || rs.map(r => r.id + (r.ended_at ? 'e' : '')).join() !== before)){
+        routes = rs; walked = rs.reduce((a, r) => a + (r.distance_m || 0), 0); days = new Set(rs.map(dayKey)).size; const split = await loadSplit(), nNow = [...RUN.values()].reduce((a, x) => a + x.length, 0);
+        if(nNow !== nRun || routes.map(r => r.id + (r.ended_at ? 'e' : '')).join() !== before){ compute(split); if($('#rvMap')) ['done', 'jumps', 'cp', 'skip'].forEach(k => m.rvFill(k)); }
+      }
+    }catch{} busyLive = false; }
     if(m && m.rvRefresh) m.rvRefresh();
   });
   if(loading){
