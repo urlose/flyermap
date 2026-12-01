@@ -327,3 +327,5 @@ Object.assign(T.ru, { cpPiece:'Убрать только отрезок', cpPiec
 // cities of a distributor (01.12.2026)
 Object.assign(T.de, { cityReq:'Stadt (Pflicht)', citiesEdit:'Städte ändern', cityAdd:'Stadt hinzufügen', noCityWarn:'Keine Stadt angegeben – freie Aufträge lassen sich nicht nach Nähe sortieren. Unten bei „Einstellungen“ hinzufügen.', cityNeeded:'Bitte gib mindestens eine Stadt an, in der du arbeiten kannst – dann siehst du die nächsten Aufträge zuerst.' });
 Object.assign(T.ru, { cityReq:'Город (обязательно)', citiesEdit:'Изменить города', cityAdd:'Добавить город', noCityWarn:'Город не указан – свободные заказы нельзя отсортировать по близости. Добавьте ниже в «Настройках».', cityNeeded:'Укажи хотя бы один город, где можешь работать, – тогда ближайшие заказы будут сверху.' });
+Object.assign(T.de, { cpTwin:'Rückweg auf derselben Straße ({m}) geht mit raus' });
+Object.assign(T.ru, { cpTwin:'обратный проход по той же улице ({m}) тоже уберётся' });

@@ -3,7 +3,7 @@
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const Planner = require('../admin/planner.js'); globalThis.Planner = Planner;
-const { checkpoints, addSkips, effPct, cutRemoved, keptBoxes, cpEntries, removedMask, dayProgress } = await import('../worker/src/nav.js');
+const { checkpoints, addSkips, effPct, cutRemoved, keptBoxes, cpEntries, removedMask, dayProgress, twinSegs, segPts } = await import('../worker/src/nav.js');
 let bad = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if(!c) bad++; };
 const hav = (a, b) => 111320 * Math.hypot(b[0] - a[0], (b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180));
 const len = runs => runs.reduce((s, r) => { for(let i = 1; i < r.length; i++) s += hav(r[i - 1], r[i]); return s; }, 0);
@@ -53,4 +53,15 @@ ok(Math.abs(len(l3) - 2600) < 30 && l3.length === 2, 'line has a gap of 400 m ex
 // the path was planned anew (other length): the position is not valid any more, the points decide (as before)
 const pl4 = base(); pl4.skipped = [{ ...ent(A, 0), pl:path.length + 5 }];
 ok(checkpoints(pl4, () => false, 1000, true)[1].removed, 'old / outdated entries: by points as before (B goes with A)');
+
+// removing a street takes out every pass over it: the middle 400 m of the way in → the same 400 m of the way back too
+const pl5 = base(), qa = A.q0 + (A.q1 - A.q0) * .3, qb = A.q0 + (A.q1 - A.q0) * .7, tw = twinSegs(pl5, [qa, qb]);
+ok(tw.length === 1 && tw[0][0] > B.q0 && tw[0][1] < B.q1, 'second pass found in B (' + tw.map(x => x.map(v => v.toFixed(2)).join('–')).join(', ') + ')');
+pl5.skipped = [[qa, qb], ...tw].map(sg => ({ at:'t', by:'Admin', why:'Entfernt', removed:true, cp:'1.1', pts:segPts(pl5, sg), seg:sg, pl:path.length }));
+const l5 = cutRemoved(Planner.pathRuns(path), pl5);
+ok(Math.abs(len(l5) - 2200) < 30, 'both passes gone: ' + Math.round(len(l5)) + ' m of 3000 left');
+const c5 = checkpoints(pl5, () => false, 1000, true);
+ok(!c5[0].removed && !c5[1].removed && !c5[2].removed, 'no checkpoint disappears (A ' + Math.round(c5[0].rmShare * 100) + ' %, B ' + Math.round(c5[1].rmShare * 100) + ' %)');
+ok(keptBoxes(pl5).length < boxes.length - 10, 'houses of the removed stretch leave the order (' + keptBoxes(pl5).length + ' of ' + boxes.length + ')');
+ok(twinSegs(pl5, [C.q0, C.q0 + 0.2]).length === 0, 'a street that only crosses is no second pass');
 process.exit(bad ? 1 : 0);

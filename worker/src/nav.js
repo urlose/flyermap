@@ -257,6 +257,42 @@ export function removedMask(plan){
   MASK.set(plan, { sk:plan.skipped, pl:(plan.path || []).length, m }); return m;
 }
 const anyRemoved = plan => removedOf(plan).length > 0;
+// 01.12.2026: the other passes of the route over the same stretch (a dead end: in and back). A street taken out of the order is
+// taken out in every pass – otherwise the way back stays on the map. Returns [q0, q1] ranges (positions on the path), not seg itself.
+// Only runs of ≥ 3 samples (~16 m) along the stretch count: a street that only crosses it is not a second pass.
+export function twinSegs(plan, seg){
+  const nav = makeNav(plan), P = nav.posOf, path = nav.path, own = [];
+  for(let i = 0; i < P.length; i++) if(P[i] >= seg[0] - 1e-9 && P[i] <= seg[1] + 1e-9) own.push(posPt(path, P[i]));
+  own.push(posPt(path, seg[0]), posPt(path, seg[1])); if(own.length < 2) return [];
+  const g = gridOf(own), ends = [posPt(path, seg[0]), posPt(path, seg[1])], out = [];
+  const near = i => !(P[i] >= seg[0] - 1e-9 && P[i] <= seg[1] + 1e-9) && nearAny(g, posPt(path, P[i]), 4);
+  // where on the edge around position q the point e lies (fraction 0…1 of that edge)
+  const snap = (q, e, dirEnd) => { const j = Math.min(path.length - 2, Math.max(0, Math.floor(q === Math.floor(q) && dirEnd && q > 0 ? q - 1 : q))), a = path[j], b = path[j + 1];
+    const kx = Math.cos(a[0] * Math.PI / 180), dx = (b[1] - a[1]) * kx, dy = b[0] - a[0], L = dx * dx + dy * dy; if(!L) return q;
+    const t = Math.max(0, Math.min(1, (((e[1] - a[1]) * kx) * dx + (e[0] - a[0]) * dy) / L)); return j + t; };
+  const d2 = (a, b) => Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 111320 * Math.cos(a[0] * Math.PI / 180));
+  for(let i = 0; i < P.length; i++){
+    if(!near(i)) continue;
+    let e = i; while(e + 1 < P.length && near(e + 1) && path[Math.ceil(P[e + 1])][2] !== 1) e++;
+    if(e - i + 1 >= 3){
+      let q0 = P[i], q1 = P[e];
+      // the ends: as far as the stretch goes (the next sample may be up to 8 m further)
+      const a = posPt(path, q0), b = posPt(path, q1);
+      const ea = ends.reduce((x, y) => d2(a, x) <= d2(a, y) ? x : y), eb = ends.reduce((x, y) => d2(b, x) <= d2(b, y) ? x : y);
+      if(i > 0 && d2(a, ea) < 12){ const v = snap(P[i - 1], ea, false); if(v < q0) q0 = Math.max(P[i - 1], v); }
+      if(e + 1 < P.length && d2(b, eb) < 12){ const v = snap(P[e + 1], eb, true); if(v > q1) q1 = Math.min(P[e + 1], v); }
+      if(q1 - q0 > 1e-6) out.push([q0, q1]);
+    }
+    i = e;
+  }
+  return out;
+}
+// points of a stretch of the path (for the entry's pts: 8 m steps)
+export function segPts(plan, seg){
+  const nav = makeNav(plan), P = nav.posOf, out = [posPt(nav.path, seg[0])];
+  for(let i = 0; i < P.length; i++) if(P[i] > seg[0] && P[i] < seg[1]) out.push(posPt(nav.path, P[i]));
+  out.push(posPt(nav.path, seg[1])); return out;
+}
 // where a point of a drawn line lies on the path: vertices and tracker samples (other points – e.g. the middle of two samples – are unknown)
 const POS = new WeakMap(), pk = q => q[0].toFixed(6) + ',' + q[1].toFixed(6);
 function posIndex(plan){

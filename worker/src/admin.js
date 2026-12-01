@@ -14,7 +14,7 @@ import { loadWorkerStats, okBadge, shortLine, workerStatsHtml, bindWorkerStats, 
 window.addEventListener('fm-open-task', e => viewTask(e.detail, () => viewStats()));
 import { makePlanEngine, setStampClient, tileStamp } from './planengine.js';
 import { openMapView } from './routeview.js';
-import { checkpoints, addSkips, dayProgress, makeNav, removedOf, keptBoxes, effPct, removedLen, cutRemoved, cpEntries } from './nav.js';
+import { checkpoints, addSkips, dayProgress, makeNav, removedOf, keptBoxes, effPct, removedLen, cutRemoved, cpEntries, twinSegs, segPts } from './nav.js';
 import { compare as zensusCompare, diffPct as zensusDiff, censusPlaces, MIN_HH } from './zensus.js';
 // census line: official households next to our mailbox estimate; more than 25 % apart is marked
 const zensusHtml = c => { const d = zensusDiff(c); return d == null ? '' : `${esc(t('zLine', { hh:fmtN(c.households) }))} · <i class="zd ${Math.abs(d) > 25 ? 'err' : ''}" >${esc(t('zDiff', { d:(d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d) }))}</i>`; };
@@ -776,8 +776,11 @@ function cpPieceMode(m, c, plan, onSave){
   bar.onAdd = () => { const d = L.DomUtil.create('div', 'cp-bar card'); d.innerHTML = `<b>${esc(t('cpPieceTitle'))}</b><span class="small muted" data-info></span><div class="err" data-err></div><div class="tool-row"><button class="btn ghost small" data-no>${esc(t('cancel'))}</button><button class="btn danger small" data-go disabled>${esc(t('cpPieceGo'))}</button></div>`; L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); return d; };
   bar.addTo(m);
   const el = bar.getContainer(), info = el.querySelector('[data-info]'), go = el.querySelector('[data-go]');
+  const tw = L.featureGroup().addTo(g);   // the way back over the same pieces (goes out too)
   const paint = () => { lines.forEach(([e, l], k) => { l.setStyle({ color:sel.has(k) ? '#DC2626' : '#F59E0B', dashArray:sel.has(k) ? '2 12' : null }); });
-    const mm = [...sel].reduce((s, k) => s + ps[k].m, 0); info.textContent = sel.size ? t('cpPieceN', { n:sel.size, m:fmtDist(mm) }) : t('cpPieceHint'); go.disabled = !sel.size; };
+    tw.clearLayers(); let twm = 0; [...sel].forEach(k => twinSegs(plan, ps[k].q).forEach(q => { const pts = segPts(plan, q); for(let i = 1; i < pts.length; i++) twm += hav(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]); L.polyline(pts, { color:'#DC2626', weight:5, opacity:.9, dashArray:'1 9', lineCap:'round', interactive:false, offset:6 }).addTo(tw); }));
+    tw.bringToBack();
+    const mm = [...sel].reduce((s, k) => s + ps[k].m, 0); info.textContent = sel.size ? t('cpPieceN', { n:sel.size, m:fmtDist(mm) }) + (twm > 5 ? ' · ' + t('cpTwin', { m:fmtDist(twm) }) : '') : t('cpPieceHint'); go.disabled = !sel.size; };
   const end = () => { g.remove(); bar.remove(); if(rv) rv.classList.remove('picking'); };
   el.querySelector('[data-no]').onclick = end;
   go.onclick = async () => { go.disabled = true;
@@ -786,6 +789,13 @@ function cpPieceMode(m, c, plan, onSave){
     const e = await onSave(runs); if(e){ el.querySelector('[data-err]').textContent = errText(e); go.disabled = false; return; } end(); };
   paint();
   try{ m.fitBounds(g.getBounds(), { padding:[30, 30], paddingBottomRight:[30, 170], maxZoom:18 }); }catch{}
+}
+// a street taken out of the order goes out in every pass of the route over it (dead end: in and back) – each pass with its own position
+function withTwins(plan, ents){
+  const segs = ents.filter(x => x.seg).map(x => x.seg), out = [...ents];
+  const covered = q => segs.some(g => q[0] >= g[0] - 1e-6 && q[1] <= g[1] + 1e-6);
+  ents.forEach(x => { if(!x.seg) return; twinSegs(plan, x.seg).forEach(q => { if(covered(q)) return; segs.push(q); out.push({ ...x, twin:true, part:true, seg:q, pts:segPts(plan, q), mb:undefined, min:undefined }); }); });
+  return out;
 }
 function cpAdmin(c, color, multi, plan, reload){
   // what the admin did here – by the zone of the checkpoint (older entries: by where their points are)
@@ -827,8 +837,8 @@ function cpAdmin(c, color, multi, plan, reload){
       mk.closePopup(); reload();
     };
     const bc = el.querySelector('[data-cpclose]'); if(bc) bc.onclick = () => { bc.disabled = true; save(sk => [...sk, ...zoneEnt('Erledigt')]); };
-    const br = el.querySelector('[data-cprm]'); if(br) br.onclick = async () => { br.disabled = true; const e = await removeRuns(zoneEnt('Entfernt', { removed:true }), [...rmKeys, ...doneKeys]); if(e){ err.textContent = errText(e); br.disabled = false; } else mk.closePopup(); };
-    const bp = el.querySelector('[data-cppiece]'); if(bp) bp.onclick = () => { mk.closePopup(); if(m) cpPieceMode(m, c, plan, runs => removeRuns(runs.map(r => ({ at:new Date().toISOString(), by:'Admin', why:'Entfernt', removed:true, part:true, cp:cpTag(c), pts:densify(r.pts), seg:r.q, pl:plan.path.length })), [])); };
+    const br = el.querySelector('[data-cprm]'); if(br) br.onclick = async () => { br.disabled = true; const e = await removeRuns(withTwins(plan, zoneEnt('Entfernt', { removed:true })), [...rmKeys, ...doneKeys]); if(e){ err.textContent = errText(e); br.disabled = false; } else mk.closePopup(); };
+    const bp = el.querySelector('[data-cppiece]'); if(bp) bp.onclick = () => { mk.closePopup(); if(m) cpPieceMode(m, c, plan, runs => removeRuns(withTwins(plan, runs.map(r => ({ at:new Date().toISOString(), by:'Admin', why:'Entfernt', removed:true, part:true, cp:cpTag(c), pts:densify(r.pts), seg:r.q, pl:plan.path.length }))), [])); };
     const bs = el.querySelector('[data-cprestore]'); if(bs) bs.onclick = async () => { bs.disabled = true; const e = await restoreRemoved(plan.id, rmKeys); if(e){ err.textContent = errText(e); bs.disabled = false; return; } mk.closePopup(); try{ await loadTasks(); }catch{} reload(); };
     const bo = el.querySelector('[data-cpopen]'); if(bo) bo.onclick = () => { bo.disabled = true; save(sk => sk.filter(x => !(x && doneKeys.includes(skKey(x))))); };
   });
