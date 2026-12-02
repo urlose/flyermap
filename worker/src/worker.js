@@ -2,7 +2,7 @@ import L from 'leaflet';
 import { registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import Planner from '../../admin/planner.js';
-import { makeNav, dayProgress, nearestOpen, rerouteDay, stepsFromPath, checkpoints, addSkips, openStraight, pieceAt, piecesBoxes, pickReserve, insertDetour } from './nav.js';
+import { makeNav, dayProgress, nearestOpen, rerouteDay, stepsFromPath, checkpoints, addSkips, openStraight, pieceAt, piecesBoxes, pickReserve, insertDetour, cutRemoved } from './nav.js';
 import { REASONS, faqFor } from './help.js';
 import { drawPieces, legendHtml, arrowsAlong, drawCps, showCp, ROUTE_C } from './routedraw.js';
 import { openMapView } from './routeview.js';
@@ -14,7 +14,7 @@ import { introOnce, introVideo } from './introview.js';
 import { t, I } from './i18n.js';
 import { NATIVE, PRIVACY_URL, sb, store, rpc, errText, deMobile, $, esc, css, hav, fmtDist, fmtHm, fmtN, fmtTime, fmtDay, loopPath } from './core.js';
 import { waVerify } from './auth.js';
-import { UI, ICONS, shell, setLoc, getLoc, prefetchRoute, plain, topbar, bindBack, makeMap, dot, fit, drawJumps, modal, confirmBox, reasonBox, toast, cityPicker, langSwitch, themeSwitch, statusPill, emptyState, avatar, every } from './ui.js';
+import { UI, ICONS, shell, setLoc, getLoc, prefetchRoute, plain, topbar, bindBack, makeMap, dot, fit, drawJumps, rideMinOf, ridesOf, modal, confirmBox, reasonBox, toast, cityPicker, langSwitch, themeSwitch, statusPill, emptyState, avatar, every } from './ui.js';
 
 const BackgroundGeolocation = registerPlugin('BackgroundGeolocation');
 const GREEN_C = () => css('--color-map-route-completed') || '#16A34A';   // done parts: the theme's "completed" colour
@@ -22,6 +22,17 @@ const GREEN_C = () => css('--color-map-route-completed') || '#16A34A';   // done
 export const W = { gps:{ state:'wait', acc:null, at:0 }, canAdmin:false, token:null, me:null, route:null, queue:[], track:[], busy:false, watcherId:null, focus:null, tracker:null, counter:null, prev:null, sim:null, flushFailed:false, hooks:{} };
 const tasks = () => (W.me && W.me.tasks) || [];
 const openRoutes = () => (W.me && W.me.open) || [];   // routes of the company nobody has yet: can be taken
+// free routes grouped by order: one card per order, the nearest to the person's own cities first
+function openGroups(){
+  const cities = ((W.me && W.me.cities) || []).filter(c => c && c.lat != null && c.lng != null), by = new Map();
+  openRoutes().forEach((x, i) => { if(!by.has(x.id)) by.set(x.id, { id:x.id, task:x, items:[], i }); by.get(x.id).items.push(x); });
+  const gs = [...by.values()];
+  gs.forEach(g => { g.items.sort((a, b) => a.plan.idx - b.plan.idx); const tk = g.task; let best = null;
+    if(tk.start_lat != null && tk.start_lng != null) cities.forEach(c => { const d = hav(c.lat, c.lng, tk.start_lat, tk.start_lng); if(!best || d < best.d) best = { d, name:c.name }; });
+    g.near = best; });
+  return gs.sort((a, b) => (a.near ? a.near.d : Infinity) - (b.near ? b.near.d : Infinity) || a.i - b.i);
+}
+const openGroup = id => openGroups().find(g => g.id === id);
 // joined orders: one person has several routes (zones) in one order – all of them are shown, the person picks the order
 const multiZone = tk => !!(tk && Array.isArray(tk.plans) && tk.plans.length > 1);
 const allPlans = () => tasks().flatMap(x => multiZone(x) ? x.plans : x.plan ? [x.plan] : []);
@@ -438,7 +449,7 @@ const lateWait = p => !!(p && p.status === 'accepted' && p.late_dates && !p.late
 const stLabel = p => !p ? '' : lateWait(p) ? t('stLateWait') : p.status === 'open' ? t('stOpen') : p.status === 'accepted' ? t('stAccepted') : p.status === 'declined' ? t('stDeclined') : p.status === 'done' ? t('stDone') : t('stNew');
 function taskDates(tk){ const d = dayList(zoneSum(tk)); return d.length ? d.map(fmtDay).join(', ') : fmtDay(tk.work_date); }
 function viewTasks(){
-  const list = tasks(), open = openRoutes(), unread = ((W.me && W.me.inbox) || []).filter(n => !n.read).length;
+  const list = tasks(), open = openGroups(), unread = ((W.me && W.me.inbox) || []).filter(n => !n.read).length;
   const nNew = list.filter(x => x.plan && zoneSum(x).status === 'offered').length, nAcc = list.filter(x => x.plan && zoneSum(x).status === 'accepted').length;
   shell('tasks', `${topbar(t('myTasks'), null, `<button class="icon-btn" id="helpBtn" aria-label="${esc(t('needHelp'))}">?</button><button class="icon-btn" id="rf" aria-label="${esc(t('refresh'))}">${ICONS.refresh}</button><button class="icon-btn" id="bell" aria-label="${esc(t('inbox'))}" style="position:relative">${ICONS.bell}${unread ? `<span class="badge">${unread}</span>` : ''}</button>`)}
     <div class="pad">
@@ -448,16 +459,16 @@ function viewTasks(){
         <div class="tc-meta"><i>${ICONS.calendar}${esc(taskDates(tk))}</i>${multiZone(tk) ? `<i>${ICONS.map}${esc(t('zonesN', { n:tk.plans.length }))}</i>` : tk.district || tk.city_name ? `<i>${ICONS.pin}${esc([tk.district, tk.city_name].filter(Boolean).join(', '))}</i>` : ''}${pv ? `<i>${ICONS.route}${esc(fmtDist(pv.length_m))}</i><i>${ICONS.mail}${esc(fmtN(pv.mailboxes || 0))}</i>` : ''}</div>
         ${pv ? statusPill(stClass(pv) || 'info', stLabel(pv)) : ''}</div>${ICONS.chevron}</button>`; }).join('')
         : emptyState(t('noTasks'), 'flag')}
-      ${open.length ? `<h2 class="sec">${esc(t('openRoutes'))} <span class="muted small">(${open.length})</span></h2><p class="small muted" style="margin-top:-6px">${esc(t('openHint'))}</p>
-        ${open.map((tk, i) => `<button class="card acc acc-info task-card open-card" data-o="${i}">
-          <div class="tc-main"><b>${esc(tk.title)} <span class="muted">· ${esc(t('planRoute', { n:tk.plan.idx + 1 }))}</span></b>
-          <div class="tc-meta"><i>${ICONS.calendar}${esc(fmtDay(tk.work_date))}</i>${tk.district || tk.city_name ? `<i>${ICONS.pin}${esc([tk.district, tk.city_name].filter(Boolean).join(', '))}</i>` : ''}<i>${ICONS.route}${esc(fmtDist(tk.plan.length_m))}</i><i>${ICONS.mail}${esc(fmtN(tk.plan.mailboxes || 0))}</i></div>
-          ${statusPill('info', t('stOpen'))}</div>${ICONS.chevron}</button>`).join('')}` : ''}
+      ${open.length ? `<h2 class="sec">${esc(t('openTasks'))} <span class="muted small">(${open.length})</span></h2><p class="small muted" style="margin-top:-6px">${esc(t('openTasksHint'))}</p>
+        ${open.map((g, i) => { const tk = g.task, n = g.items.length, mb = g.items.reduce((s, x) => s + (x.plan.mailboxes || 0), 0); return `<button class="card acc acc-info task-card open-card" data-o="${i}">
+          <div class="tc-main"><b>${esc(tk.title)}</b>
+          <div class="tc-meta"><i>${ICONS.calendar}${esc(fmtDay(tk.work_date))}</i>${tk.district || tk.city_name ? `<i>${ICONS.pin}${esc([tk.district, tk.city_name].filter(Boolean).join(', '))}</i>` : ''}<i>${ICONS.route}${esc(n > 1 ? t('openRoutesN', { n }) : fmtDist(g.items[0].plan.length_m))}</i><i>${ICONS.mail}${esc(fmtN(mb))}</i></div>
+          ${statusPill('info', t('stOpen'))}${g.near ? ` <span class="small muted">${esc(t('openNear', { km:fmtN(Math.round(g.near.d / 1000)), c:g.near.name || '' }))}</span>` : ''}</div>${ICONS.chevron}</button>`; }).join('')}` : ''}
       <button class="btn ghost" id="free" style="margin-top:16px">${ICONS.route}${esc(t('freeRoute'))}</button>
       ${NATIVE ? '' : `<p class="note">${esc(t('webNote'))}</p>`}
     </div>`);
   document.querySelectorAll('.task-card[data-i]').forEach(b => b.onclick = () => viewTaskDetail(list[+b.dataset.i]));
-  document.querySelectorAll('.task-card[data-o]').forEach(b => b.onclick = () => viewTaskDetail(open[+b.dataset.o]));
+  document.querySelectorAll('.task-card[data-o]').forEach(b => b.onclick = () => { const g = open[+b.dataset.o]; g.items.length > 1 ? viewOpenGroup(g) : viewTaskDetail(g.items[0]); });
   $('#bell').onclick = viewInbox; $('#helpBtn').onclick = () => viewHelp(null, () => workerTab('tasks'));
   $('#free').onclick = () => beginRoute(null);
   $('#rf').onclick = async () => { const b = $('#rf'); b.disabled = true; b.style.opacity = .5; try{ await loadMe(); }catch{ toast(t('netErr')); } viewTasks(); };
@@ -479,17 +490,34 @@ async function drawCoverage(m, task, below){
 }
 // the route of a task on a map: every street once, coloured by what is left (see routedraw.js). At first nothing counts as
 // walked; redraw(tracker, day) paints the real state as soon as the progress is known.
+const DAY_COLORS = ['#2563EB', '#EA580C', '#9333EA', '#0891B2', '#DB2777', '#CA8A04'];   // no green: green means walked
+const dayColor = k => DAY_COLORS[k % DAY_COLORS.length];
+const runsOf = (pl, path) => cutRemoved(Planner.pathRuns(path).filter(r => r.length > 1).map(r => r.map(q => [q[0], q[1]])), pl);
+// the whole planned route, day by day: white edge, a strong colour per day and the day's number where it starts
+function drawDays(m, pl){
+  const g = L.featureGroup().addTo(m), days = pl.days && pl.days.length > 1 ? pl.days : [{ i0:0, i1:pl.path.length - 1 }];
+  const parts = days.map((d, k) => ({ k, runs:runsOf(pl, pl.path.slice(d.i0 || 0, (d.i1 == null ? pl.path.length - 1 : d.i1) + 1)) }));
+  const o = { lineJoin:'round', lineCap:'round', interactive:false, smoothFactor:1.2 };
+  parts.forEach(x => x.runs.forEach(r => L.polyline(r, { ...o, color:'#fff', weight:8, opacity:.9 }).addTo(g)));
+  parts.forEach(x => x.runs.forEach(r => L.polyline(r, { ...o, color:dayColor(x.k), weight:5, opacity:1 }).addTo(g)));
+  if(days.length > 1) parts.forEach(x => { const q = x.runs[0] && x.runs[0][0]; if(q) L.marker(q, { icon:L.divIcon({ className:'zone-pin', html:`<span style="background:${dayColor(x.k)}">${x.k + 1}</span>`, iconSize:[26, 26], iconAnchor:[13, 13] }), keyboard:false, interactive:false, zIndexOffset:500 }).addTo(g); });
+  return g;
+}
+const dayLegend = pl => pl && pl.days && pl.days.length > 1 ? `<div class="rt-legend">${pl.days.map((d, k) => `<span><i class="rl" style="background:${dayColor(k)}"></i>${esc(t('dayN', { n:k + 1 }))}${d.length_m ? ' · ' + esc(fmtDist(d.length_m)) : ''}</span>`).join('')}</div>` : '';
 function drawTaskBase(m, task, dayIdx, dim){
   let b = L.latLngBounds([[task.start_lat, task.start_lng]]);
   if(task.zone_polygon){ const z = L.polygon(task.zone_polygon, { color:css('--brand'), weight:2, fillOpacity:.06, interactive:false }).addTo(m); b = z.getBounds(); }
   let planLine = null, redraw = () => null; const pl = task.plan;
   if(pl && pl.path && pl.path.length > 1){
+    // a route that is still free or only offered: the whole route bright, every day in its own colour with its number
+    const preview = (pl.status === 'open' || pl.status === 'offered') && dim == null && !dayIdx;
+    if(preview) drawDays(m, pl);
     planLine = L.featureGroup().addTo(m);
-    redraw = (tr, day) => { const r = drawPieces(planLine, pl, tr || addSkips(Planner.makeTracker(pl.path), pl), day == null ? (dayIdx || 0) : day, dim);
+    redraw = (tr, day) => { const r = drawPieces(planLine, pl, tr || addSkips(Planner.makeTracker(pl.path), pl), day == null ? (dayIdx || 0) : day, dim, preview);
       // pieces reported as not walkable: orange, dashed (they count as handled, the admin decides)
       for(const x of pl.skipped || []) if(x && x.rep && Array.isArray(x.pts) && x.pts.length > 1) L.polyline(x.pts, { color:'#F97316', weight:6, opacity:.95, dashArray:'10 6', lineCap:'round', interactive:false }).addTo(planLine);
       return r; };
-    redraw(null); b = L.latLngBounds(pl.path.map(q => [q[0], q[1]])); drawJumps(m, pl.path, task.travel || (task.bike ? 'bike' : 'bus'));
+    redraw(null); b = L.latLngBounds(pl.path.map(q => [q[0], q[1]])); drawJumps(m, pl.path, task.travel || (task.bike ? 'bike' : 'bus'), rideMinOf([pl]), ridesOf([pl]));
   }
   L.marker([task.start_lat, task.start_lng], { icon:dot('pin-start', 24) }).addTo(m);
   return { b, planLine, redraw };
@@ -498,11 +526,14 @@ function drawTaskBase(m, task, dayIdx, dim){
 function showTaskProgress(m, task, base, legendEl, then){
   const plan = task.plan; if(!plan || !plan.path || plan.path.length < 2) return;
   const cpLayer = L.layerGroup().addTo(m), cpHl = L.layerGroup().addTo(m), cpState = {};
+  // a free or offered route is only looked at: the checkpoint numbers come when the map is close enough (else they pile up)
+  if(plan.status === 'open' || plan.status === 'offered'){ const z = () => { if(m.getZoom() >= 14) cpLayer.addTo(m); else cpLayer.remove(); }; m.on('zoomend', z); z(); }
   const paint = prev => {
     const tr = addSkips(Planner.makeTracker(plan.path), plan); tr.addTrack(prev || []);
     const pc = dayProgress(plan, tr), k = Math.max(0, pc.findIndex(p => p < 95)), p = base.redraw(tr, k);
     drawCps(cpLayer, plan, tr, k, (c, n) => showCp(m, cpHl, c, n, false), cpState);
-    if(legendEl && p) legendEl.innerHTML = legendHtml(p, (plan.days || []).length > 1) + (p.m.done > 50 ? `<p class="small muted rt-left">${esc(t('lgLeft', { d:fmtDist(p.m.today + p.m.missed) }))}${p.m.missed > 30 ? ' · ' + esc(t('lgMissed', { d:fmtDist(p.m.missed) })) : ''}</p>` : '');
+    if(legendEl && p && (plan.status === 'open' || plan.status === 'offered')) legendEl.innerHTML = dayLegend(plan);
+    else if(legendEl && p) legendEl.innerHTML = legendHtml(p, (plan.days || []).length > 1) + (p.m.done > 50 ? `<p class="small muted rt-left">${esc(t('lgLeft', { d:fmtDist(p.m.today + p.m.missed) }))}${p.m.missed > 30 ? ' · ' + esc(t('lgMissed', { d:fmtDist(p.m.missed) })) : ''}</p>` : '');
     then && then(tr, prev);
   };
   paint(null);
@@ -557,7 +588,8 @@ function viewTaskDetail(task){
       ${(!plan || st === 'accepted') ? `<button class="btn primary big" id="go">${ICONS.play}<span>${esc(t('startRoute'))}</span></button>` : ''}
       <div class="rr-btns" id="dirRow"><a class="btn ghost" id="dirG" target="_blank" rel="noopener" href="${esc((task.bike ? rideLink(task) : gTransit)(task.start_lat, task.start_lng))}">${ICONS.pin}${esc(t(task.bike ? rideTxt(task) : 'directions'))}</a><a class="btn ghost" id="dirA" target="_blank" rel="noopener" href="${esc(aTransit(task.start_lat, task.start_lng))}">${ICONS.map}${esc(t('appleMaps'))}</a></div>
     </div>`); setLoc('task/' + task.id);
-  bindBack(() => task._zone ? viewZones(tasks().find(x => x.id === task.id) || task._base) : workerTab('tasks'));
+  bindBack(() => { if(task._zone) return viewZones(tasks().find(x => x.id === task.id) || task._base);
+    const g = st === 'open' ? openGroup(task.id) : null; return g && g.items.length > 1 ? viewOpenGroup(g) : workerTab('tasks'); });
   // a date after the order's deadline is allowed, but the admin has to approve it: say so while the dates are picked
   const lateCheck = (sel, note) => { const el = $(note); if(!el || !task.deadline) return; const dl = String(task.deadline).slice(0, 10);
     const late = [...document.querySelectorAll(sel)].map(i => i.value).filter(v => v && v > dl);
@@ -728,6 +760,40 @@ function nextZone(tk){
   const up = ps.filter(p => dayList(p).some(d => d >= today)).sort((a, b) => (dayList(a).find(d => d >= today) < dayList(b).find(d => d >= today) ? -1 : 1));
   const p = up[0] || ps[0]; return p ? zoneTask(tk, p) : null;
 }
+// one free order with several routes: all of them on one map, the person picks one and takes it
+function viewOpenGroup(g){
+  const tk = g.task, ps = g.items, col = k => ZONE_COLORS[k % ZONE_COLORS.length];
+  const mb = ps.reduce((s, x) => s + (x.plan.mailboxes || 0), 0), len = ps.reduce((s, x) => s + (x.plan.length_m || 0), 0);
+  shell('tasks', `${topbar(t('openTask'), true)}
+    <div class="pad">
+      <div class="sec-row" style="margin-top:4px"><h2>${esc(tk.title)}</h2>${statusPill('info', t('stOpen'))}</div>
+      <p class="small muted" style="margin:-4px 0 10px">${esc([fmtDay(tk.work_date), [tk.district, tk.city_name].filter(Boolean).join(', ')].filter(x => x && x !== '—').join(' · '))}${g.near ? ' · ' + esc(t('openNear', { km:fmtN(Math.round(g.near.d / 1000)), c:g.near.name || '' })) : ''}</p>
+      <div class="kpis"><div class="kpi k-info"><b>${ps.length}</b><span>${esc(t('openRoutesFree'))}</span></div><div class="kpi"><b>${esc(fmtN(mb))}</b><span>${esc(t('mailboxes'))}</span></div><div class="kpi"><b>${esc(fmtDist(len))}</b><span>${esc(t('routeLen'))}</span></div></div>
+      <p class="small muted" style="margin-top:-4px">${esc(t('openPickHint'))}</p>
+      <div class="mapbox zones-map" id="ogMap"></div>
+      <div class="zone-list">${ps.map((x, k) => `<div class="zone-row">
+        <span class="zn" style="background:${col(k)}">${x.plan.idx + 1}</span>
+        <button class="zr-main" data-pick="${k}"><b>${esc(t('planRoute', { n:x.plan.idx + 1 }))}${x.plan.place ? ' · ' + esc(x.plan.place) : ''}</b>
+          <span class="zr-meta">${esc(fmtDist(x.plan.length_m))} · ${ICONS.mail}${esc(fmtN(x.plan.mailboxes || 0))}${x.plan.days && x.plan.days.length > 1 ? ' · ' + esc(t('openDaysN', { n:x.plan.days.length })) : ''}</span></button>
+        ${ICONS.chevron}</div>`).join('')}</div>
+    </div>`); setLoc('open/' + tk.id);
+  bindBack(() => workerTab('tasks'));
+  const pick = k => viewTaskDetail(ps[k]);
+  document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => pick(+b.dataset.pick));
+  const m = makeMap($('#ogMap'), [tk.start_lat, tk.start_lng], 12, { dragging:true }), b = L.latLngBounds([]);
+  // one route in focus: the others fade, the chosen one comes to the front
+  const lines = [], hl = k => lines.forEach((x, j) => { if(!x) return; const on = k == null || j === k; x[0].setStyle({ opacity:on ? .9 : .15 }); x[1].setStyle({ opacity:on ? 1 : .25 }); if(k === j){ x[0].bringToFront(); x[1].bringToFront(); } });
+  document.querySelectorAll('[data-pick]').forEach(r => { const k = +r.dataset.pick; r.onmouseenter = () => hl(k); r.onmouseleave = () => hl(null); r.onfocus = () => hl(k); r.onblur = () => hl(null); });
+  ps.forEach((x, k) => {
+    const p = x.plan; if(!p.path || p.path.length < 2) return;
+    const runs = runsOf(p, p.path), edge = L.polyline(runs, { color:'#fff', weight:8, opacity:.9, lineJoin:'round', lineCap:'round', interactive:false }).addTo(m);
+    const l = L.polyline(runs, { color:col(k), weight:5, opacity:1, lineJoin:'round', lineCap:'round' }).addTo(m); b.extend(l.getBounds()); lines[k] = [edge, l];
+    l.bindTooltip(esc(t('planRoute', { n:p.idx + 1 })), { sticky:true }); l.on('click', () => pick(k)); l.on('mouseover', () => hl(k)); l.on('mouseout', () => hl(null));
+    L.marker(l.getBounds().getCenter(), { icon:L.divIcon({ className:'zone-pin', html:`<span style="background:${col(k)}">${p.idx + 1}</span>`, iconSize:[26, 26], iconAnchor:[13, 13] }), keyboard:false }).on('click', () => pick(k)).addTo(m);
+  });
+  if(tk.start_lat != null) L.marker([tk.start_lat, tk.start_lng], { icon:dot('pin-start', 24) }).addTo(m);
+  if(b.isValid()) fit(m, b, 30);
+}
 async function viewZones(task){
   if(!(task.id in zoneOrders)){ try{ zoneOrders[task.id] = await store.get('zo:' + task.id) || null; }catch{ zoneOrders[task.id] = null; } }
   const ps = zonesOrdered(task), sum = zoneSum(task), others = task.others || [], hrs = task.work_hours || 7;
@@ -804,12 +870,11 @@ async function viewZones(task){
 }
 
 // the planned route on the whole screen; with several working days every day is a layer (dayIdx: only that day shown)
-const DAY_COLORS = ['#2563EB', '#EA580C', '#16A34A', '#9333EA', '#DC2626', '#0891B2'];
 function bigRouteMap(task, dayIdx){
   const pl = task.plan, days = pl.days && pl.days.length > 1 ? pl.days : null, dates = dayList(pl);
   const layers = days ? days.map((d, k) => ({ key:'d' + k, label:t('dayN', { n:k + 1 }) + (d.place ? ' · ' + d.place : ''), on:dayIdx == null || dayIdx === k,
-      add:g => { L.polyline(Planner.pathRuns(pl.path.slice(d.i0, d.i1 + 1)), { color:'#fff', weight:9, opacity:.9, lineJoin:'round' }).addTo(g); L.polyline(Planner.pathRuns(pl.path.slice(d.i0, d.i1 + 1)), { color:DAY_COLORS[k % DAY_COLORS.length], weight:5, opacity:.95, lineJoin:'round' }).addTo(g); } }))
-    : [{ key:'route', label:t('route'), add:g => L.polyline(pl.path, { color:pl.color || '#2563EB', weight:5, opacity:.9, lineJoin:'round' }).addTo(g) }];
+      add:g => { L.polyline(cutRemoved(Planner.pathRuns(pl.path.slice(d.i0, d.i1 + 1)), pl), { color:'#fff', weight:9, opacity:.9, lineJoin:'round' }).addTo(g); L.polyline(cutRemoved(Planner.pathRuns(pl.path.slice(d.i0, d.i1 + 1)), pl), { color:DAY_COLORS[k % DAY_COLORS.length], weight:5, opacity:.95, lineJoin:'round' }).addTo(g); } }))
+    : [{ key:'route', label:t('route'), add:g => L.polyline(cutRemoved(Planner.pathRuns(pl.path), pl), { color:pl.color || '#2563EB', weight:5, opacity:.9, lineJoin:'round' }).addTo(g) }];
   if(task.zone_polygon) layers.unshift({ key:'zone', label:t('area'), on:false, add:g => L.polygon(task.zone_polygon, { color:css('--brand'), weight:2, fillOpacity:.05, interactive:false }).addTo(g) });
   layers.push({ key:'start', add:g => L.marker([task.start_lat, task.start_lng], { icon:dot('pin-start', 26) }).addTo(g) });
   const sel = days && dayIdx != null ? days[dayIdx] : null;
@@ -984,6 +1049,13 @@ function viewTracking(){
       const wm = workMs() / 60000, got = pace30(), need = quota * Math.min(30, wm) / 30;
       q.className = 'quota ' + (wm < 5 ? '' : got >= need * .95 ? '' : got >= need * .7 ? 'warn' : 'bad');
       $('#quotaTxt').textContent = t('quotaLine', { a:fmtN(got), b:fmtN(quota) });
+      // under 60 % of the quota (after 15 minutes of work): a warning that stays until it is read, at most every 20 minutes (02.12.2026)
+      if(wm >= 15 && got < need * .6 && !W.route.paused && !W.sim && Date.now() - (W.route.slowWarned || 0) > 20 * 60e3){
+        W.route.slowWarned = Date.now(); saveRoute();
+        const mo = warnBox(t('slowT'), t('slowQ', { p:Math.round(100 * got / Math.max(1, need)) }), t('slowOk'));
+        const b = document.createElement('button'); b.className = 'btn ghost'; b.textContent = t('slowWhy');
+        b.onclick = () => { mo.remove(); viewHelp(plan ? plan.id : null, () => workerTab('map')); }; mo.querySelector('[data-ok]').after(b);
+      }
     }
   };
   let lastDraw = 0, lastOff = 0, approachTo = null;
@@ -1118,6 +1190,7 @@ function viewProfile(){
     <div class="pad">
       <div class="person-row big">${avatar(me.name)}<div><b>${esc(me.name || '')}</b><span>${esc(/^\+490000/.test(me.phone || '') ? t('noPhoneYet') : (me.phone || ''))}</span>${me.company && me.company.name && !/^\[/.test(me.company.name) ? `<span>${esc(t('myFirm'))}: ${esc(me.company.name)}</span>` : ''}</div></div>
       ${hand ? `<div class="hint">${esc(t('handoverHint'))}</div>` : ''}
+      ${!hand && !(me.cities || []).length ? `<div class="warnbox">${esc(t('cityNeeded'))}</div>` : ''}
       <button class="btn ghost" id="pHelp" style="margin-top:14px">${ICONS.chat}${esc(t('needHelp'))}</button>
       <div class="card" style="display:block;margin-top:16px">
         <label class="f" for="pName" style="margin-top:0">${esc(t('name'))}</label><input class="in" id="pName" value="${esc(nameVal)}" autocomplete="name">
@@ -1169,7 +1242,8 @@ export async function bootWorker(){
   }
   const [lk, lid] = getLoc().split('/');   // after a reload: the screen the worker was on
   workerTab(lk === 'map' || lk === 'people' ? lk : 'tasks'); flush(); await loadMe();
-  if(isHandover(W.me)) workerTab('people');   // first fill in name, number and cities
+  if(isHandover(W.me) || !((W.me && W.me.cities) || []).length) workerTab('people');   // first fill in name, number and cities (at least one city: the free orders near it come first)
+  else if(lk === 'open' && lid){ const g = openGroup(lid); if(g) viewOpenGroup(g); else workerTab('tasks'); }
   else if(lk === 'task' && lid){ const tk = tasks().find(x => x.id === lid); if(tk) viewTaskDetail(tk); else workerTab('tasks'); }
   else if(UI.tab === 'tasks' && !document.querySelector('.topbar #tbBack')) workerTab('tasks');
   return true;

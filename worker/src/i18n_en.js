@@ -52,7 +52,7 @@ T.en = {
   demoWorking:'Creating… (calculating routes)', demoCreated:'Done: 6 team members and one order with routes.', demoExists:'Test data already exists.', demoNeed:'Create the test data first.',
   demoProgress:'On the way: {p} %', demoDone:'Demo finished.', demoCleaned:'Test data deleted.',
   flyers:'Flyers', mailboxes:'Mailboxes', loadingArea:'Loading streets and buildings…', loadingMore:'Extending the area…', calculating:'Calculating routes…',
-  planSum:'≈ {mb} mailboxes · {km} walk · ≈ {h} h in total', areaSmall:'There are only ≈ {mb} mailboxes around.',
+  planSum:'≈ {mb} mailboxes · {km} walk', planTeamHours:'Total team working time', areaSmall:'There are only ≈ {mb} mailboxes around.',
   tooBig:'Too big: longest route ≈ {h} h, available {lim} h ({d} days).', reduceTo:'Reduce to {f} flyers', moreWorkers:'Or assign more people.', fitsOk:'Fits into {d} days.',
   startDate:'Start', hoursDay:'Working day, net (h)', quota:'Quota: metres per 30 min', flyersCount:'Number of flyers', routeLine:'{km} · ≈ {h} h · {mb} mailboxes', daysN:'{n} day(s)',
   startLoc:'Start point', dist2:'Distance', mbShort:'boxes', assigned:'Order assigned',
@@ -186,7 +186,7 @@ Object.assign(T.en, { prevWorker:'Before: {n} · {km} · {h} h' });
 Object.assign(T.en, { oneDayHint:'All together ≈ {h} h – 1 person can do it in 1 day.', fitsOne:'Fits into 1 day.' });
 Object.assign(T.en, { startAnywhere:'May start anywhere (no start point check)' });
 Object.assign(T.en, { mergeHint:'{n} has {k} routes in this order.', mergeBtn:'Merge into one route', mergeQ:'The {k} routes of {n} become one route: the days follow each other, done parts and all shifts stay. {n} then picks the days again.' });
-Object.assign(T.en, { cpWord:'Checkpoint', cpPct:'{p} % done', cpClose:'Close as done', cpReopen:'Open again', restLbl:'Still open', hShort:'h', dayDone:'done', restLine:'Still open: ≈ {km} · {h} h', restNone:'All done' });
+Object.assign(T.en, { cpRemove:'Remove (no delivery here)', cpRestore:'Add back', cpRemovedInfo:'Removed – not part of the order', cpWord:'Checkpoint', cpPct:'{p} % done', cpClose:'Close as done', cpReopen:'Open again', restLbl:'Still open', hShort:'h', dayDone:'done', restLine:'Still open: ≈ {km} · {h} h', restNone:'All done' });
 Object.assign(T.en, { redayBtn:'Spread the rest over days', redayHint:'The route stays the same, done parts stay done and are skipped. The open work is split evenly over the days; the worker picks the days again.', redayN:'Number of days', openH:'open ≈ {h} h' });
 Object.assign(T.en, { stCancelled:'Cancelled', cancelTask:'Cancel order', cancelTaskQ:'Cancel the order? It disappears for the workers, walked parts stay saved. "Reopen" undoes it.' });
 Object.assign(T.en, { replanWork:'Re-plan routes (order already running)', replanWorkHint:'What was walked stays saved and counts as done on the new routes. Workers get notified.', replanLive:'Someone is walking this order right now. Re-plan after they finish.', routeChangedTitle:'Route changed: {title}', routeChangedBody:'The order was re-planned. {date}≈ {mb} mailboxes · {km}. Please refresh.', routeChangedDays:'The order was re-planned and now needs more days. Please check the route and pick the days again.' });
@@ -245,3 +245,10 @@ Object.assign(T.en, { deadline:'Done by', deadlineW:'Done by', dueBy:'by {d}', d
   lateAsk:'Dates after the deadline ({dl}): {dates}. Approve?', lateOk:'Approve', lateNo:'Decline', lateNoQ:'The distributor has to pick new dates by {dl}.', lateNoTitle:'New dates needed: {title}', lateNoBody:'Please pick dates by {dl}.',
   stLateWait:'waiting for approval', lateWaitText:'Your dates are after the deadline ({dl}). The admin has to approve.', lateWarn:'After the deadline ({dl}) – the admin has to approve.', lateHint:'later dates only with the admin\'s approval' });
 Object.assign(T.en, { lateBadge:'Date after deadline – approve?' });
+Object.assign(T.en, { openTasks:'Free orders', openTasksHint:'Nobody is assigned here yet. Tap an order and pick your route – the ones nearest to your cities are on top.', openRoutesN:'{n} routes free', openNear:'≈ {km} km from {c}', openTask:'Free order', openRoutesFree:'Free routes', openPickHint:'All free routes of this order. Tap a route to view and take it.', openDaysN:'{n} days' });
+Object.assign(T.en, { cpPiece:'Remove only a piece', cpPieceTitle:'Remove a piece', cpPieceHint:'Tap the pieces that should leave the order.', cpPieceN:'{n} piece(s) · {m}', cpPieceGo:'Remove', cpPartInfo:'Partly removed ({p} %)', cpRestorePart:'Add removed back' });
+Object.assign(T.en, { cityReq:'City (required)', citiesEdit:'Edit cities', cityAdd:'Add city', noCityWarn:'No city set – free orders cannot be sorted by distance. Add one below under “Settings”.', cityNeeded:'Please add at least one city where you can work – the nearest orders then come first.' });
+Object.assign(T.en, { cpTwin:'the way back on the same street ({m}) goes out too' });
+Object.assign(T.en, { capOver:'Places are taken whole (nearest first), the last one too: {n} flyers more than ordered.' });
+Object.assign(T.en, { pwFirst:'Set your own password', pwFirstHint:'You will sign in with your e-mail and this password.', pwForgot:'Forgot the password / none yet?', pwMailNeed:'Enter the e-mail first.', pwMailSent:'Link sent to {e} – please open the e-mail.' });
+Object.assign(T.en, { slowT:'You are too slow', slowQ:'Only {p} % of the quota in the last 30 minutes. If there is no real reason, please speed up.', slowOk:'Got it, speeding up', slowWhy:'There is a reason – report it' });

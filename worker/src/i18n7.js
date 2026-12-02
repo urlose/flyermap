@@ -1,6 +1,8 @@
 // UI redesign, part 2 (16.11.2026): collapsible sidebar, tab badges, sections on order and worker pages, wizard help, saving
 import { T } from './i18n.js';
 Object.assign(T.de, {
+  routesN:'{n} Routen',
+  verNew:'Neue Version – laden', verNewTip:'{v} ist da. Tippen zum Laden.',
   sbOpen:'Menü ausklappen', sbClose:'Menü einklappen',
   bdHelp:'{n} offene Hilfeanfragen', bdLate:'{n} Termine nach der Frist freigeben', bdRep:'{n} gemeldete Stücke entscheiden',
   secIndex:'Abschnitte', secOverview:'Überblick', secData:'Daten', secMap:'Karte', secMapLong:'Karte und Gebiet', secRoutes:'Routen', secTeam:'Mitarbeiter', secDates:'Termine', secReports:'Meldungen', secOrders:'Aufträge',
@@ -18,6 +20,8 @@ Object.assign(T.de, {
   saving:'Speichert …', notSaved:'Nicht gespeichert – bitte erneut versuchen.',
 });
 Object.assign(T.ru, {
+  routesN:'маршрутов: {n}',
+  verNew:'Новая версия — обновить', verNewTip:'Вышла {v}. Нажми, чтобы загрузить.',
   sbOpen:'Развернуть меню', sbClose:'Свернуть меню',
   bdHelp:'Открытых обращений: {n}', bdLate:'Даты после срока ждут решения: {n}', bdRep:'Отмеченные участки ждут решения: {n}',
   secIndex:'Разделы', secOverview:'Обзор', secData:'Данные', secMap:'Карта', secMapLong:'Карта и район', secRoutes:'Маршруты', secTeam:'Работники', secDates:'Сроки', secReports:'Сообщения', secOrders:'Заказы',
@@ -35,6 +39,8 @@ Object.assign(T.ru, {
   saving:'Сохраняю …', notSaved:'Не сохранено — попробуй ещё раз.',
 });
 Object.assign(T.en, {
+  routesN:'{n} routes',
+  verNew:'New version – reload', verNewTip:'{v} is out. Tap to load it.',
   sbOpen:'Expand menu', sbClose:'Collapse menu',
   bdHelp:'{n} open help requests', bdLate:'{n} dates after the deadline to approve', bdRep:'{n} reported pieces to decide',
   secIndex:'Sections', secOverview:'Overview', secData:'Details', secMap:'Map', secMapLong:'Map and area', secRoutes:'Routes', secTeam:'Team', secDates:'Dates', secReports:'Reports', secOrders:'Orders',
@@ -51,3 +57,22 @@ Object.assign(T.en, {
   wzNeedStart:'First enter a start address or set it on the map.', wzCalc:'The route is still being calculated – one moment.', wzFix:'Please check the marked fields.',
   saving:'Saving …', notSaved:'Not saved – please try again.',
 });
+// order map (27.11.2026): today's hours, pause and pace of every worker, live
+Object.assign(T.de, { lgToday:'heute {h} Std.', lgPause:'Pause {h}', lgPace:'Tempo {p} %', paceSlow:'langsam', paceOk:'normal', paceFast:'schnell', paceTooFast:'zu schnell?', lgLiveNow:'läuft', lgDoneToday:'Feierabend', lgNow30:'letzte 30 Min.: {s}' });
+Object.assign(T.ru, { lgToday:'сегодня {h} ч', lgPause:'пауза {h}', lgPace:'темп {p} %', paceSlow:'медленно', paceOk:'нормально', paceFast:'быстро', paceTooFast:'слишком быстро?', lgLiveNow:'идёт', lgDoneToday:'закончил', lgNow30:'последние 30 мин: {s}' });
+Object.assign(T.en, { lgToday:'today {h} h', lgPause:'break {h}', lgPace:'pace {p} %', paceSlow:'slow', paceOk:'normal', paceFast:'fast', paceTooFast:'too fast?', lgLiveNow:'walking', lgDoneToday:'finished', lgNow30:'last 30 min: {s}' });
+// help inbox (27.11.2026): reported pieces and dates after the deadline on top
+Object.assign(T.de, { inbDecide:'Zu entscheiden', inbHelp:'Hilfeanfragen' });
+Object.assign(T.ru, { inbDecide:'Ждут решения', inbHelp:'Обращения за помощью' });
+Object.assign(T.en, { inbDecide:'To decide', inbHelp:'Help requests' });
+// route maps (27.11.2026): one switch for everything driven
+Object.assign(T.de, { tripsAll:'Autofahrten' });
+Object.assign(T.ru, { tripsAll:'Поездки на машине' });
+Object.assign(T.en, { tripsAll:'Car rides' });
+// removed checkpoints (27.11.2026): not on the maps any more, listed on the order page to take them back
+Object.assign(T.de, { rmListTitle:'Checkpoint {n} entfernt', rmBoxes:'Briefkästen' });
+Object.assign(T.ru, { rmListTitle:'Чекпоинт {n} удалён', rmBoxes:'ящиков' });
+Object.assign(T.en, { rmListTitle:'Checkpoint {n} removed', rmBoxes:'mailboxes' });
+Object.assign(T.de, { rmSumTitle:'Entfernte Checkpoints', rmSumHint:'Nicht auf der Karte, zählen nicht zum Auftrag', rmN:'{n} entfernt', rmAll:'Alle wieder aufnehmen' });
+Object.assign(T.ru, { rmSumTitle:'Удалённые чекпоинты', rmSumHint:'Не на карте и не входят в заказ', rmN:'удалено: {n}', rmAll:'Вернуть все' });
+Object.assign(T.en, { rmSumTitle:'Removed checkpoints', rmSumHint:'Not on the map, not counted in the order', rmN:'{n} removed', rmAll:'Restore all' });

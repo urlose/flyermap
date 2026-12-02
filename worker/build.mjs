@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { stampVersion } from './scripts/stamp-version.mjs';
 import { mkdirSync, copyFileSync, cpSync, writeFileSync } from 'node:fs';
 mkdirSync('www', { recursive: true });
 // the route planner runs in a Web Worker: bundled first and embedded as a string (started from a Blob, works in every WebView)
@@ -12,6 +13,7 @@ const CHUNKS = readdirSync('www/c').filter(f => !f.startsWith('admin-')).map(f =
 { const { readFileSync, writeFileSync } = await import('fs'); const { createHash } = await import('crypto');
   const v = createHash('sha1').update(readFileSync('www/app.js')).digest('hex').slice(0, 10);
   writeFileSync('www/index.html', readFileSync('src/index.html', 'utf8').replace('src="app.js"', `src="app.js?v=${v}"`)); }
+stampVersion('www/index.html');
 copyFileSync('node_modules/leaflet/dist/leaflet.css', 'www/leaflet.css');
 cpSync('node_modules/leaflet/dist/images', 'www/images', { recursive: true });
 copyFileSync('assets/icon-only.png', 'www/icon.png'); copyFileSync('assets/favicon.png', 'www/favicon.png');
@@ -32,9 +34,10 @@ self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('fm-shell-') && k !== SHELL).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
-  if(r.method !== 'GET' || u.origin !== location.origin) return;
+  if(r.method !== 'GET' || u.origin !== location.origin || u.searchParams.has('vcheck')) return;   // vcheck: the app asks for the newest build label, never from a cache
   if(r.mode === 'navigate'){
-    e.respondWith(fetch(r).then(res => { const c = res.clone(); caches.open(SHELL).then(x => x.put('./index.html', c)); return res; })
+    // no-store: the browser's own 10-minute copy of the page must not hide a new release
+    e.respondWith(fetch(r.url, { cache: 'no-store', credentials: 'same-origin' }).then(res => { const c = res.clone(); caches.open(SHELL).then(x => x.put('./index.html', c)); return res; })
       .catch(() => caches.match(r).then(m => m || caches.match('./index.html'))));
     return;
   }
