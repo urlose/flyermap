@@ -4,6 +4,7 @@ import { gridRectsUpTo } from './drivezone.js';
 import { DEFAULT_RADIUS_KM, MIN_RADIUS_KM, MAX_RADIUS_KM, radiusFromPlans, manualOutsideCircle } from './circlearea.js';
 import { applyRole, isCoord, isLead, leadErr, leadLogHtml, loadAdmins, adminName, selectWorkers, refLinkCardHtml, bindRefLink, inviteRoleHtml, bindInviteRole, inviteRoleValues, adminsCardHtml, bindAdminsCard } from './coord.js';
 import { savedMailboxCounts } from './savecounts.js';
+import { loadOutcomes, loadSolutionRefs, outcomeHtml, solutionBtnHtml, bindSolutionBtns, viewSolutions } from './solutions.js';
 import { t, I } from './i18n.js';
 import { sb, store, $, esc, css, hav, fmtDist, fmtH, fmtHm, fmtN, fmtDay, fmtDT, ago, waLink, telLink, loopPath, deMobile, loc, reversePlace, placeArea, errText } from './core.js';
 import { groupIcon, cityPicker } from './ui.js';
@@ -218,6 +219,8 @@ function routeFromHash(){
   if(k === 'task' && id && A.tasks.some(x => x.id === id)) return viewTask(id);
   if(k === 'worker' && id && A.workers.some(w => w.id === id)) return viewWorker(id);
   if(k === 'new') return viewCreate();
+  if(k === 'help') return viewHelpInbox();
+  if(k === 'solutions' && !isCoord()) return viewSolutions(() => viewHelpInbox());
   adminTab(['map', 'people', 'tasks', 'settings', 'stats'].includes(k) ? k : 'tasks');
 }
 export function adminTab(tab){
@@ -1015,6 +1018,9 @@ async function viewHelpInbox(showDone){
   const mineT = tid => !isLead() || ((A.tasks.find(x => x.id === tid) || {}).lead_id === (A.user && A.user.id));   // a team lead: only his orders
   const all = (await loadHelp()).filter(h => mineT(h.task_id)), list = all.filter(h => showDone || h.status === 'open'), nDone = all.length - all.filter(h => h.status === 'open').length;
   A.helpOpen = all.filter(h => h.status === 'open').length; setBadges();
+  // AI phase B (02.12.2026): what happened to Claude's draft, and "save as solution" – full admins only
+  const solOk = !isCoord(), doneIds = list.filter(h => h.status === 'done').map(h => h.id);
+  const [outs, refs] = solOk ? await Promise.all([loadOutcomes(doneIds), loadSolutionRefs(doneIds)]) : [new Map(), new Map()];
   const when = d => new Date(d).toLocaleString(I.lang, { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
   const rs = r => t('hr_' + r) === 'hr_' + r ? r : t('hr_' + r);
   // besides the help requests: pieces of a route a worker reported (decided on the route map) and dates after the deadline
@@ -1033,18 +1039,21 @@ async function viewHelpInbox(showDone){
     <div class="pad">
       ${decide}
       ${list.length ? list.map(h => { const tk = A.tasks.find(x => x.id === h.task_id); return `<div class="help-item ${h.status === 'open' ? '' : 'done'}" data-id="${h.id}">
-        <div class="hi-head"><b>${esc(rs(h.reason))}</b>${statusPill(h.status === 'open' ? 'warn' : 'ok', t(h.status === 'open' ? 'helpOpen' : 'helpDone'))}</div>
+        <div class="hi-head"><b>${esc(rs(h.reason))}</b><span class="hi-pills">${outcomeHtml(outs.get(h.id))}${statusPill(h.status === 'open' ? 'warn' : 'ok', t(h.status === 'open' ? 'helpOpen' : 'helpDone'))}</span></div>
         <span class="muted small">${esc([t('helpFrom', { n:nameOf(h.worker_id) || '?' }), tk ? tk.title : '', when(h.created_at)].filter(Boolean).join(' · '))}</span>
         ${h.body ? `<p style="margin:8px 0 0">${esc(h.body)}</p>` : ''}
         ${h.amount != null || h.detail ? `<p class="small" style="margin:6px 0 0"><b>${esc(t('helpAmount'))}:</b> ${esc([h.amount != null ? '≈ ' + h.amount : '', h.detail ? t(h.detail === 'short' ? 'helpAmountShort' : 'helpAmountLeft') : ''].filter(Boolean).join(' '))}</p>` : ''}
         ${h.auto_answer && h.auto_answer !== h.answer ? `<p class="help-answer"><b>${esc(t('helpAutoAnswer'))}:</b> ${esc(h.auto_answer)}</p>` : ''}
         ${h.answer ? `<p class="help-answer"><b>${esc(t(h.auto && h.answer === (h.auto_answer || h.answer) ? 'helpAutoAnswer' : 'helpAnswer'))}:</b> ${esc(h.answer)}</p>` : ''}
-        <div class="hi-acts">${tk ? `<button class="btn ghost small" data-task="${tk.id}">${ICONS.flag}${esc(t('helpOpenTask'))}</button>` : ''}${h.lat != null ? `<a class="btn ghost small" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${(+h.lat).toFixed(6)},${(+h.lng).toFixed(6)}">${ICONS.pin}${esc(t('helpWhere'))}</a>` : ''}</div>
+        <div class="hi-acts">${tk ? `<button class="btn ghost small" data-task="${tk.id}">${ICONS.flag}${esc(t('helpOpenTask'))}</button>` : ''}${h.lat != null ? `<a class="btn ghost small" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${(+h.lat).toFixed(6)},${(+h.lng).toFixed(6)}">${ICONS.pin}${esc(t('helpWhere'))}</a>` : ''}${solOk ? solutionBtnHtml(h, refs.get(h.id)) : ''}</div>
         ${h.status === 'open' && A.bot ? botDraftHtml(h) : ''}
         ${h.status === 'open' ? `<textarea class="in" rows="2" maxlength="1000" placeholder="${esc(t('helpAnswerPh'))}"></textarea><div class="hi-acts"><button class="btn primary small" data-close="${h.id}">${ICONS.check}${esc(t('helpClose'))}</button></div>` : ''}
       </div>`; }).join('') : decide ? '' : emptyState(t('helpInboxNone'), 'inbox')}
       ${!showDone && nDone ? `<button class="link" id="hiDone">${esc(t('helpShowDone'))} (${nDone})</button>` : ''}
+      ${solOk ? `<button class="link" id="hiSol">${esc(t('solTitle'))}</button>` : ''}
     </div>`); setLoc('help');
+  bindSolutionBtns(() => viewHelpInbox(showDone));
+  if($('#hiSol')) $('#hiSol').onclick = () => viewSolutions(() => viewHelpInbox(showDone));
   bindBack(() => adminTab('tasks'));
   if($('#hiDone')) $('#hiDone').onclick = () => viewHelpInbox(true);
   document.querySelectorAll('[data-task]').forEach(b => b.onclick = () => viewTask(b.dataset.task));

@@ -337,3 +337,24 @@ Object.assign(T.ru, { pwFirst:'Задай свой пароль', pwFirstHint:'�
 // pace under 60 % of the quota (02.12.2026)
 Object.assign(T.de, { slowT:'Du bist zu langsam', slowQ:'In den letzten 30 Minuten nur {p} % der Quote. Wenn es keinen echten Grund gibt, bitte schneller verteilen.', slowOk:'Verstanden, ich beeile mich', slowWhy:'Es gibt einen Grund – melden' });
 Object.assign(T.ru, { slowT:'Ты двигаешься слишком медленно', slowQ:'За последние 30 минут только {p} % квоты. Если нет уважительной причины – пожалуйста, ускорься.', slowOk:'Понял, ускоряюсь', slowWhy:'Есть причина – сообщить' });
+// verified solutions of the help assistant (AI phase B, 02.12.2026)
+Object.assign(T.de, { solTitle:'Geprüfte Lösungen', solSave:'Als Lösung speichern', solDraft:'Lösung: Entwurf', solApproved:'Lösung: freigegeben', solArchivedOne:'archiviert',
+  solOutHint:'Was mit dem Entwurf von Claude passiert ist', solOut_taken:'Entwurf übernommen', solOut_edited:'Entwurf geändert', solOut_rejected:'Entwurf verworfen', solOut_no_draft:'ohne Entwurf',
+  solReviewT:'Lösung prüfen', solReviewHint:'Persönliche Daten wurden automatisch entfernt. Das ist keine Garantie – bitte lies beide Texte und entferne alles, was auf eine Person, Adresse oder Firma hinweist.',
+  solRemoved:'Entfernt: {k}', solScenario:'Situation', solAnswer:'Antwort', solChecked:'Ich habe beide Texte geprüft – keine persönlichen Daten.', solApprove:'Freigeben', solKeepDraft:'Als Entwurf behalten',
+  solCleanedAgain:'Der Server hat im geänderten Text noch Daten entfernt – bitte nochmal prüfen.', solApprovedToast:'Lösung freigegeben',
+  solDrafts:'Entwürfe', solApprovedList:'Freigegeben', solArchived:'Archiv', solCheck:'Prüfen und freigeben', solNewVersion:'Neue Version', solArchive:'Archivieren', solArchiveQ:'Diese Lösung wird nicht mehr verwendet.',
+  solNone:'Noch keine Lösungen. Speichere eine aus einer erledigten Hilfe-Meldung.', solNotUsed:'Lösungen werden gesammelt und geprüft, aber noch nicht für Antworten genutzt. Das kommt im nächsten Schritt und wird vorher extra eingeschaltet.',
+  solRm_link:'Links', solRm_email:'E-Mails', solRm_id:'IDs', solRm_iban:'IBAN', solRm_coords:'Koordinaten', solRm_phone:'Telefonnummern', solRm_address:'Adressen', solRm_name:'Namen',
+  solErr_not_admin:'Nur Admins können Lösungen speichern.', solErr_review_outdated:'Der Text wurde inzwischen geändert – bitte nochmal prüfen.', solErr_personal_data_found:'Im Text sind noch persönliche Daten – bitte entfernen.',
+  solErr_text_required:'Situation und Antwort dürfen nicht leer sein.', solErr_draft_exists:'Es gibt schon einen Entwurf dieser Lösung.', solErr_not_draft:'Diese Lösung ist schon freigegeben.' });
+Object.assign(T.ru, { solTitle:'Проверенные решения', solSave:'Сохранить как решение', solDraft:'Решение: черновик', solApproved:'Решение: одобрено', solArchivedOne:'в архиве',
+  solOutHint:'Что стало с черновиком Claude', solOut_taken:'черновик принят', solOut_edited:'черновик изменён', solOut_rejected:'черновик отклонён', solOut_no_draft:'без черновика',
+  solReviewT:'Проверка решения', solReviewHint:'Личные данные удалены автоматически. Это не гарантия – прочитай оба текста и убери всё, что указывает на человека, адрес или фирму.',
+  solRemoved:'Удалено: {k}', solScenario:'Ситуация', solAnswer:'Ответ', solChecked:'Я проверил оба текста – личных данных нет.', solApprove:'Одобрить', solKeepDraft:'Оставить черновиком',
+  solCleanedAgain:'Сервер ещё удалил данные из изменённого текста – проверь ещё раз.', solApprovedToast:'Решение одобрено',
+  solDrafts:'Черновики', solApprovedList:'Одобренные', solArchived:'Архив', solCheck:'Проверить и одобрить', solNewVersion:'Новая версия', solArchive:'В архив', solArchiveQ:'Это решение больше не будет использоваться.',
+  solNone:'Решений пока нет. Сохрани решение из закрытой Hilfe-Meldung.', solNotUsed:'Решения собираются и проверяются, но в ответах пока не используются. Это следующий шаг, его включат отдельно.',
+  solRm_link:'ссылки', solRm_email:'e-mail', solRm_id:'ID', solRm_iban:'IBAN', solRm_coords:'координаты', solRm_phone:'телефоны', solRm_address:'адреса', solRm_name:'имена',
+  solErr_not_admin:'Сохранять решения могут только админы.', solErr_review_outdated:'Текст тем временем изменился – проверь ещё раз.', solErr_personal_data_found:'В тексте ещё есть личные данные – убери их.',
+  solErr_text_required:'Ситуация и ответ не могут быть пустыми.', solErr_draft_exists:'Черновик этого решения уже есть.', solErr_not_draft:'Это решение уже одобрено.' });

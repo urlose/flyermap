@@ -252,3 +252,13 @@ Object.assign(T.en, { cpTwin:'the way back on the same street ({m}) goes out too
 Object.assign(T.en, { capOver:'Places are taken whole (nearest first), the last one too: {n} flyers more than ordered.' });
 Object.assign(T.en, { pwFirst:'Set your own password', pwFirstHint:'You will sign in with your e-mail and this password.', pwForgot:'Forgot the password / none yet?', pwMailNeed:'Enter the e-mail first.', pwMailSent:'Link sent to {e} – please open the e-mail.' });
 Object.assign(T.en, { slowT:'You are too slow', slowQ:'Only {p} % of the quota in the last 30 minutes. If there is no real reason, please speed up.', slowOk:'Got it, speeding up', slowWhy:'There is a reason – report it' });
+Object.assign(T.en, { solTitle:'Verified solutions', solSave:'Save as solution', solDraft:'Solution: draft', solApproved:'Solution: approved', solArchivedOne:'archived',
+  solOutHint:'What happened to Claude\'s draft', solOut_taken:'draft taken', solOut_edited:'draft edited', solOut_rejected:'draft rejected', solOut_no_draft:'no draft',
+  solReviewT:'Check the solution', solReviewHint:'Personal data was removed automatically. That is no guarantee – read both texts and remove anything pointing to a person, address or company.',
+  solRemoved:'Removed: {k}', solScenario:'Situation', solAnswer:'Answer', solChecked:'I checked both texts – no personal data.', solApprove:'Approve', solKeepDraft:'Keep as draft',
+  solCleanedAgain:'The server removed more data from the edited text – please check again.', solApprovedToast:'Solution approved',
+  solDrafts:'Drafts', solApprovedList:'Approved', solArchived:'Archive', solCheck:'Check and approve', solNewVersion:'New version', solArchive:'Archive', solArchiveQ:'This solution will no longer be used.',
+  solNone:'No solutions yet. Save one from a closed help report.', solNotUsed:'Solutions are collected and checked, but not used in answers yet. That is the next step and will be switched on separately.',
+  solRm_link:'links', solRm_email:'e-mails', solRm_id:'IDs', solRm_iban:'IBAN', solRm_coords:'coordinates', solRm_phone:'phone numbers', solRm_address:'addresses', solRm_name:'names',
+  solErr_not_admin:'Only admins can save solutions.', solErr_review_outdated:'The text changed in the meantime – please check again.', solErr_personal_data_found:'The text still contains personal data – please remove it.',
+  solErr_text_required:'Situation and answer must not be empty.', solErr_draft_exists:'A draft of this solution already exists.', solErr_not_draft:'This solution is already approved.' });
