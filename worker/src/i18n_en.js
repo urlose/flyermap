@@ -251,3 +251,4 @@ Object.assign(T.en, { cityReq:'City (required)', citiesEdit:'Edit cities', cityA
 Object.assign(T.en, { cpTwin:'the way back on the same street ({m}) goes out too' });
 Object.assign(T.en, { capOver:'Places are taken whole (nearest first), the last one too: {n} flyers more than ordered.' });
 Object.assign(T.en, { pwFirst:'Set your own password', pwFirstHint:'You will sign in with your e-mail and this password.', pwForgot:'Forgot the password / none yet?', pwMailNeed:'Enter the e-mail first.', pwMailSent:'Link sent to {e} – please open the e-mail.' });
+Object.assign(T.en, { slowT:'You are too slow', slowQ:'Only {p} % of the quota in the last 30 minutes. If there is no real reason, please speed up.', slowOk:'Got it, speeding up', slowWhy:'There is a reason – report it' });

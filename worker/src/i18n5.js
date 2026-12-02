@@ -334,3 +334,6 @@ Object.assign(T.ru, { capOver:'Посёлки берутся целиком (б�
 // admin login from the Supabase e-mail (01.12.2026)
 Object.assign(T.de, { pwFirst:'Eigenes Passwort festlegen', pwFirstHint:'Damit meldest du dich künftig mit deiner E-Mail an.', pwForgot:'Passwort vergessen / noch keins?', pwMailNeed:'Bitte zuerst die E-Mail eingeben.', pwMailSent:'Link gesendet an {e} – bitte E-Mail öffnen.' });
 Object.assign(T.ru, { pwFirst:'Задай свой пароль', pwFirstHint:'С ним ты будешь входить по своему e-mail.', pwForgot:'Забыли пароль / его ещё нет?', pwMailNeed:'Сначала введи e-mail.', pwMailSent:'Ссылка отправлена на {e} – открой письмо.' });
+// pace under 60 % of the quota (02.12.2026)
+Object.assign(T.de, { slowT:'Du bist zu langsam', slowQ:'In den letzten 30 Minuten nur {p} % der Quote. Wenn es keinen echten Grund gibt, bitte schneller verteilen.', slowOk:'Verstanden, ich beeile mich', slowWhy:'Es gibt einen Grund – melden' });
+Object.assign(T.ru, { slowT:'Ты двигаешься слишком медленно', slowQ:'За последние 30 минут только {p} % квоты. Если нет уважительной причины – пожалуйста, ускорься.', slowOk:'Понял, ускоряюсь', slowWhy:'Есть причина – сообщить' });

@@ -1045,6 +1045,13 @@ function viewTracking(){
       const wm = workMs() / 60000, got = pace30(), need = quota * Math.min(30, wm) / 30;
       q.className = 'quota ' + (wm < 5 ? '' : got >= need * .95 ? '' : got >= need * .7 ? 'warn' : 'bad');
       $('#quotaTxt').textContent = t('quotaLine', { a:fmtN(got), b:fmtN(quota) });
+      // under 60 % of the quota (after 15 minutes of work): a warning that stays until it is read, at most every 20 minutes (02.12.2026)
+      if(wm >= 15 && got < need * .6 && !W.route.paused && !W.sim && Date.now() - (W.route.slowWarned || 0) > 20 * 60e3){
+        W.route.slowWarned = Date.now(); saveRoute();
+        const mo = warnBox(t('slowT'), t('slowQ', { p:Math.round(100 * got / Math.max(1, need)) }), t('slowOk'));
+        const b = document.createElement('button'); b.className = 'btn ghost'; b.textContent = t('slowWhy');
+        b.onclick = () => { mo.remove(); viewHelp(plan ? plan.id : null, () => workerTab('map')); }; mo.querySelector('[data-ok]').after(b);
+      }
     }
   };
   let lastDraw = 0, lastOff = 0, approachTo = null;
