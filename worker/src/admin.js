@@ -893,7 +893,10 @@ async function viewTaskMap(id, back, keep){
   // working time of today per person, live: today's closed sessions + the running one (a running pause stops the clock),
   // the pause of the day counted like everywhere else (pauseFull); refreshed every 30 s while the map is open
   const todayKey = () => new Date().toLocaleDateString('sv-SE');
-  let today = (routes || []).filter(r => dayKey(r) === todayKey());
+  // the working day of a person: the day the running session started (a shift going past midnight stays "today"), else today (02.12.2026)
+  const ofToday = rs => { const runDay = new Map(); rs.forEach(r => { if(!r.ended_at) runDay.set(r.worker_id, dayKey(r)); });
+    return rs.filter(r => dayKey(r) === (runDay.get(r.worker_id) || todayKey())); };
+  let today = ofToday(routes || []);
   const liveMin = r => Math.max(0, ((r.ended_at ? new Date(r.ended_at) : r.paused_at ? new Date(r.paused_at) : Date.now()) - new Date(r.started_at)) / 60000 + (r.adj_s || 0) / 60 - (r.together_s || 0) / 60);
   const hhmm = min => { const n = Math.max(0, Math.round(min)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
   const paceCls = pc => pc < 80 ? ['bad', t('paceSlow')] : pc <= 130 ? ['ok', t('paceOk')] : pc <= 300 ? ['ok', t('paceFast')] : ['warn', t('paceTooFast')];
@@ -955,7 +958,7 @@ async function viewTaskMap(id, back, keep){
   // after openMapView (it clears the timers of the previous screen)
   every(20000, async () => {
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
-    try{ const { data } = await sb.from('routes').select('id,worker_id,started_at,ended_at,break_s,adj_s,together_s,paused_at,distance_m,last30_m').eq('task_id', id).gte('started_at', d0.toISOString()); if(data) today = data.filter(r => dayKey(r) === todayKey()); }catch{}
+    try{ const { data } = await sb.from('routes').select('id,worker_id,started_at,ended_at,break_s,adj_s,together_s,paused_at,distance_m,last30_m').eq('task_id', id).gte('started_at', new Date(d0.getTime() - 864e5).toISOString()); if(data) today = ofToday(data); }catch{}
     // the GPS tracks grow while people walk: new points, new sessions → done / tracks / checkpoints again, without a reload (02.12.2026)
     if(!loading && !busyLive && $('#rvMap')){ busyLive = true; try{
       const { data:rs } = await sb.from('routes').select('*').eq('task_id', id);
