@@ -290,12 +290,13 @@
     get size(){ return this.a.length; }
   }
   // from any source until isTarget(v) → list of edge ids along the path (source → target)
-  function shortestTo(g, sources, isTarget){
+  function shortestTo(g, sources, isTarget, maxMeters = Infinity){
     const d = new Float64Array(g.pts.length).fill(Infinity), pe = new Int32Array(g.pts.length).fill(-1), pv = new Int32Array(g.pts.length).fill(-1);
     const h = new Heap();
     for(const s of sources){ d[s] = 0; h.push(0, s); }
     while(h.size){
       const [k, v] = h.pop(); if(k > d[v]) continue;
+      if(k > maxMeters) break;
       if(isTarget(v)){
         const path = []; let x = v; while(pe[x] !== -1){ path.push(pe[x]); x = pv[x]; } return { target:v, edges:path.reverse() };
       }
@@ -304,11 +305,67 @@
     return null;
   }
 
+  function walkingTransfers(g, maxMeters){
+    const attached = g.pts.map((_, i) => i).filter(i => g.adj[i].length);
+    const snaps = new Map();
+    const snap = p => {
+      const key = p.join(',');
+      if(!snaps.has(key)) snaps.set(key, nearestNode(g, p, attached));
+      return snaps.get(key);
+    };
+    return (a, b) => {
+      if(dist(a, b) > maxMeters) return null;
+      const from = snap(a), to = snap(b);
+      if(from < 0 || to < 0) return null;
+      const first = dist(a, g.pts[from]), last = dist(b, g.pts[to]);
+      if(first > 65 || last > 65 || first + last > maxMeters) return null;
+      const match = shortestTo(g, [from], v => v === to, maxMeters - first - last);
+      if(!match) return null;
+      let v = from, length = first + last;
+      const geom = [a, g.pts[from]];
+      for(const i of match.edges){
+        const edge = g.edges[i], forward = edge.a === v;
+        geom.push(...(forward ? edge.coords.slice(1) : edge.coords.slice(0, -1).reverse()));
+        v = forward ? edge.b : edge.a;
+        length += edge.len;
+      }
+      geom.push(b);
+      return { min:Math.round(walkMin(length, 0) * 10) / 10, km:length / 1000, geom, known:true, walk:true };
+    };
+  }
+
   function sssp(g, src){
     const d = new Float64Array(g.pts.length).fill(Infinity), pe = new Int32Array(g.pts.length).fill(-1), pv = new Int32Array(g.pts.length).fill(-1);
     const h = new Heap(); d[src] = 0; h.push(0, src);
     while(h.size){ const [k, v] = h.pop(); if(k > d[v]) continue; for(const { e, to } of g.adj[v]){ const nd = k + g.edges[e].len; if(nd < d[to]){ d[to] = nd; pe[to] = e; pv[to] = v; h.push(nd, to); } } }
     return { d, pe, pv };
+  }
+  // A drive plan tests many street selections on the same walking graph. Their
+  // mailbox weights change, but the shortest paths depend only on the topology
+  // and edge lengths. Keep the most recently used trees for this plan only.
+  function walkingTreeCache(maxBytes = 64 * 1024 * 1024){
+    const byGraph = new WeakMap(), recent = new Set();
+    let bytes = 0;
+    return (g, src) => {
+      let bySource = byGraph.get(g.adj);
+      if(!bySource){ bySource = new Map(); byGraph.set(g.adj, bySource); }
+      let entry = bySource.get(src);
+      if(entry){ recent.delete(entry); recent.add(entry); return entry.tree; }
+      const tree = sssp(g, src);
+      const size = tree.d.byteLength + tree.pe.byteLength + tree.pv.byteLength;
+      if(size > maxBytes) return tree;
+      while(bytes + size > maxBytes){
+        const oldest = recent.values().next().value;
+        recent.delete(oldest);
+        oldest.bySource.delete(oldest.src);
+        bytes -= oldest.size;
+      }
+      entry = { src, tree, size, bySource };
+      bySource.set(src, entry);
+      recent.add(entry);
+      bytes += size;
+      return tree;
+    };
   }
   // metres walked WITHOUT mailboxes on the cheapest way from the start into an area: streets with flyers on the way cost
   // nothing (they are worth walking), empty roads count. Big value → better take the bus to that place.
@@ -416,7 +473,7 @@
     return nb;
   }
   // P hands a connected strip along its border with Q to Q (breadth first from the border), worth about `want` minutes
-  function shiftStrip(g, parts, P, Q, want, own){
+  function shiftStrip(g, parts, P, Q, want, own, tidy = tidyParts){
     const inP = new Set(parts[P]), take = new Set(), seen = new Set(), queue = [];
     for(const e of parts[P]) for(const v of [g.edges[e].a, g.edges[e].b]){ const m = own.get(v); if(m && m.has(Q) && !seen.has(e)){ seen.add(e); queue.push(e); } }
     let got = 0;
@@ -427,12 +484,12 @@
     if(!take.size) return null;
     const out = parts.map(p => p.slice());
     out[P] = out[P].filter(e => !take.has(e)); for(const e of take) out[Q].push(e);
-    return tidyParts(g, out);
+    return tidy(g, out);
   }
   // evens out the parts (rough minutes) without tearing them: the slowest part hands a strip to its fastest neighbour
-  function balanceParts(g, parts, rounds){
+  function balanceParts(g, parts, rounds, tidy = tidyParts){
     const cost = p => p.reduce((s, e) => s + edgeMin(g.edges[e]), 0);
-    parts = tidyParts(g, parts);
+    parts = tidy(g, parts);
     for(let it = 0; it < (rounds || 40); it++){
       const c = parts.map(cost), mean = c.reduce((a, b) => a + b, 0) / parts.length, own = owners(g, parts);
       let next = null;
@@ -440,13 +497,80 @@
         if(c[P] <= mean * 1.03) break;
         const nb = [...neighbours(g, parts, P, own)].filter(q => c[q] < c[P]).sort((a, b) => c[a] - c[b]);
         if(!nb.length) continue;
-        next = shiftStrip(g, parts, P, nb[0], (c[P] - c[nb[0]]) / 2, own);
+        next = shiftStrip(g, parts, P, nb[0], (c[P] - c[nb[0]]) / 2, own, tidy);
         if(next) break;
       }
       if(!next) break;
       parts = next;
     }
     return parts;
+  }
+
+  /* ---------- 3c. two workers: two whole areas (27.11.2026) ----------
+     The sectors around the start gave one worker the west, a piece in the far south-east and a strip between the other's streets
+     (Löhne). For two workers the area is now cut by a straight line through its middle, in several directions; the border is
+     then evened out by handing over neighbouring streets, and after every step both areas must still hang together. A short
+     road without houses (a bridge, a path, a field road) links two streets of the same worker: walking it is plain transit,
+     and both may use it. */
+  const LINK_M = 1200;
+  // pieces of one worker's delivery streets: joined at a junction, or by a way of at most LINK_M over roads that nobody else
+  // delivers (a bridge, a path, a road without houses between two villages). A piece that can only be reached through the
+  // other worker's streets is a detached piece.
+  function linkedPieces(g, ids, foreign){
+    const ps = pieces(g, ids); if(ps.length < 2) return ps;
+    const up = ps.map((_, k) => k), find = x => { while(up[x] !== x){ up[x] = up[up[x]]; x = up[x]; } return x; };
+    const at = new Map(); ps.forEach((c, k) => { for(const e of c) for(const v of [g.edges[e].a, g.edges[e].b]) at.set(v, k); });
+    ps.forEach((c, k) => {
+      const d = new Map(), heap = []; const push = (v, x) => { if(x > LINK_M || (d.has(v) && d.get(v) <= x)) return; d.set(v, x); heap.push([x, v]); };
+      for(const e of c){ push(g.edges[e].a, 0); push(g.edges[e].b, 0); }
+      while(heap.length){
+        let bi = 0; for(let q = 1; q < heap.length; q++) if(heap[q][0] < heap[bi][0]) bi = q;
+        const [x, v] = heap.splice(bi, 1)[0]; if(x > d.get(v)) continue;
+        const o = at.get(v); if(o != null && o !== k) up[find(o)] = find(k);
+        for(const { e:f, to } of g.adj[v]) if(!foreign.has(f)) push(to, x + g.edges[f].len);
+      }
+    });
+    const groups = new Map(); ps.forEach((c, k) => { const r = find(k); if(!groups.has(r)) groups.set(r, []); groups.get(r).push(...c); });
+    return [...groups.values()];
+  }
+  const others = (parts, k) => { const s = new Set(); parts.forEach((p, q) => { if(q !== k) for(const e of p) s.add(e); }); return s; };
+  const countPieces = (g, parts) => parts.reduce((a, p, k) => a + linkedPieces(g, p, others(parts, k)).length, 0);
+  // every detached piece goes to the neighbour it touches most (directly or over one short empty road); nothing is kept apart
+  function strictTidy(g, parts){
+    parts = parts.map(p => p.slice());
+    const costOf = c => c.reduce((a, e) => a + edgeMin(g.edges[e]), 0);
+    for(let round = 0; round < 12; round++){
+      let moved = false;
+      for(let k = 0; k < parts.length; k++){
+        const ps = linkedPieces(g, parts[k], others(parts, k)); if(ps.length < 2) continue;
+        ps.sort((a, b) => costOf(b) - costOf(a));
+        const own = owners(g, parts), keep = ps[0].slice();
+        for(const c of ps.slice(1)){
+          const touch = new Map(), add = v => { const m = own.get(v); if(m) for(const [q, cnt] of m) if(q !== k) touch.set(q, (touch.get(q) || 0) + cnt); };
+          for(const e of c) for(const v of [g.edges[e].a, g.edges[e].b]){ add(v); for(const { e:f, to } of g.adj[v]) if(g.edges[f].len <= 300) add(to); }
+          if(!touch.size){ for(const e of c) keep.push(e); continue; }
+          let bq = -1, bc = -1; for(const [q, cnt] of touch) if(cnt > bc){ bc = cnt; bq = q; }
+          for(const e of c) parts[bq].push(e); moved = true;
+        }
+        parts[k] = keep;
+      }
+      if(!moved) break;
+    }
+    return parts;
+  }
+  // straight cuts through the weighted middle of the area, every 15°, at the weighted half
+  function lineSplits(g, ids, weight){
+    const wf = weight || (e => e.len), mid = i => { const c = g.edges[i].coords; return c[Math.floor(c.length / 2)]; };
+    let la = 0, lo = 0, W = 0; for(const i of ids){ const m = mid(i), x = wf(g.edges[i]) || 1e-6; la += m[0] * x; lo += m[1] * x; W += x; }
+    const c = [la / W, lo / W], k = Math.cos(c[0] * RAD), out = [];
+    const pts = ids.map(i => { const m = mid(i); return { i, w:wf(g.edges[i]) || 1e-6, y:(m[0] - c[0]) * 111320, x:(m[1] - c[1]) * 111320 * k }; });
+    for(let deg = 0; deg < 180; deg += 15){
+      const a = deg * RAD, ca = Math.cos(a), sa = Math.sin(a);
+      const it = pts.map(p => ({ i:p.i, w:p.w, d:p.x * ca + p.y * sa })).sort((x, y) => x.d - y.d);
+      const parts = [[], []]; let cum = 0; for(const x of it){ parts[cum + x.w / 2 < W / 2 ? 0 : 1].push(x.i); cum += x.w; }
+      if(parts[0].length && parts[1].length) out.push(parts);
+    }
+    return out;
   }
 
   /* ---------- 4. route per part ---------- */
@@ -463,7 +587,7 @@
   const bearing = (a, b) => Math.atan2((b[1] - a[1]) * Math.cos(a[0] * RAD), b[0] - a[0]) / RAD;
   const turnCode = d => { const a = Math.abs(d); return a < 25 ? 'S' : a < 60 ? (d < 0 ? 'SL' : 'SR') : a < 150 ? (d < 0 ? 'L' : 'R') : 'U'; };
   // rootNode (optional): common start/end junction, so that several day-loops of one worker all begin and end at the same place
-  function planPart(g, req, start, rootNode){
+  function planPart(g, req, start, rootNode, walkTree = sssp){
     if(!req.length) return { path:[], length_m:0, street_m:0, edges:0, steps:[] };
     const inst = req.map(e => ({ e, dead:false }));
     const touched = new Set(); for(const e of req){ touched.add(g.edges[e].a); touched.add(g.edges[e].b); }
@@ -490,7 +614,7 @@
     if(odd.length){
       const k = odd.length, idx = new Map(odd.map((v, i) => [v, i]));
       const D = Array.from({ length:k }, () => new Float64Array(k).fill(Infinity));
-      const trees = odd.map(v => sssp(g, v));
+      const trees = odd.map(v => walkTree(g, v));
       for(let i = 0; i < k; i++) for(let j = 0; j < k; j++) D[i][j] = trees[i].d[odd[j]];
       const pairs = [];
       for(let i = 0; i < k; i++) for(let j = i + 1; j < k; j++) if(isFinite(D[i][j])) pairs.push([D[i][j], i, j]);
@@ -530,7 +654,7 @@
       }else circuit.push(stack.pop());
     }
     circuit.reverse();
-    const path = []; let length = 0, street = 0;
+    const path = [], transit = []; let length = 0, street = 0;
     // turn-by-turn steps: [path index, turn code (S SL SR L R U), street name]
     const steps = []; let prevB = null, prevName = null;
     for(const step of circuit){
@@ -546,11 +670,18 @@
       else if(Math.abs(turn) >= 25 || (nm && nm !== prevName)) steps.push([at, turnCode(turn), nm]);
       let k = c.length - 2; while(k > 0 && dist(c[c.length - 1], c[k]) < 4) k--;
       prevB = bearing(c[k], c[c.length - 1]); prevName = nm || prevName;
+      const from = path.length ? path.length - 1 : 0;
       for(const p of (path.length ? c.slice(1) : c)) path.push([+p[0].toFixed(6), +p[1].toFixed(6)]);
       length += ed.len; if(!inst[step.i].dead) street += ed.len;
+      // walking without handing out (way there and back, connections, a street the second time): path ranges, merged
+      if(inst[step.i].dead){ const last = transit[transit.length - 1]; if(last && last[1] === from) last[1] = path.length - 1; else transit.push([from, path.length - 1]); }
     }
     if(path.length) steps.push([path.length - 1, 'end', '']);
-    return { path, steps, root, length_m:Math.round(length), street_m:Math.round(street), edges:req.length, covered:used.reduce((s, x) => s + x, 0) === inst.length };
+    const walked = circuit.filter(st => st.i >= 0).map(st => inst[st.i].e);   // edges in walking order (repeats = walked twice)
+    const res = { path, steps, root, length_m:Math.round(length), street_m:Math.round(street), edges:req.length, covered:used.reduce((s, x) => s + x, 0) === inst.length };
+    Object.defineProperty(res, 'walked', { value:walked, enumerable:false });   // not saved with a route
+    Object.defineProperty(res, 'transit', { value:{ n:path.length, ranges:transit }, enumerable:false });
+    return res;
   }
 
   /* ---------- progress: which parts of a planned path are already walked ---------- */
@@ -687,7 +818,9 @@
       return out;
     }
     function nextIndex(){ for(let i = 0; i < samples.length; i++) if(!done[i]) return i; return -1; }
-    return { samples, mark, markLine, fillGap, addTrack, runs, nextIndex, isDone:i => !!done[i], doneCount:() => count, pct: () => samples.length ? Math.round(100 * count / samples.length) : 0 };
+    // 01.12.2026: close samples by their number – a checkpoint closed by the admin covers its own stretch only, not a second pass of the same street
+    function markIdx(a, b){ for(let i = Math.max(0, a); i <= Math.min(samples.length - 1, b); i++) if(!done[i]){ done[i] = 1; count++; } }
+    return { samples, mark, markLine, fillGap, addTrack, markIdx, runs, nextIndex, isDone:i => !!done[i], doneCount:() => count, pct: () => samples.length ? Math.round(100 * count / samples.length) : 0 };
   }
 
   /* ---------- mailboxes (estimated from OSM buildings) ---------- */
@@ -759,7 +892,15 @@
     });
     let used = 0, dropped = 0;
     for(const b of buildings){
-      const x = b.lng * kx, y = b.lat * ky, cand = grid.get(key(x, y));
+      const x = b.lng * kx, y = b.lat * ky;
+      // The index covers one 80 m cell around each sampled road point.
+      // Census points may snap up to 110 m: query adjacent cells too, then
+      // retain the exact per-building distance check below.
+      const extra = Math.max(0, Math.ceil(((b.snap || maxSnap) + 15) / cell) - 1), cand = [];
+      for(let dx = -extra; dx <= extra; dx++) for(let dy = -extra; dy <= extra; dy++){
+        const entries = grid.get(key(x + dx * cell, y + dy * cell));
+        if(entries) cand.push(...entries);
+      }
       let best = -1, bd = Infinity;
       if(cand) for(const [ei, ax, ay, bx, by] of cand){
         const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
@@ -776,6 +917,7 @@
   // grow the work area from the start (walking distance) until it holds `flyers` mailboxes
   function selectForFlyers(g, start, flyers){
     const root = nearestNode(g, start, g.pts.map((p, i) => i).filter(i => g.adj[i].length));
+    if(root < 0) return { ids:[], mailboxes:0, skipped_mb:0, reach_m:0 };
     const tree = sssp(g, root), n = g.pts.length, items = [];
     // 1. skip long, nearly empty roads (fields, forest tracks, a lone farm at the end of a road)
     let sm = 0, sl = 0; g.edges.forEach(e => { if(e.mb > 0){ sm += e.mb; sl += e.len; } });
@@ -784,7 +926,8 @@
     const sparse = e => e.len > 100 && e.mb * 1000 / e.len < minDens;
     let skipped = 0;
     // an area the admin drew himself is walked completely: no street inside it is skipped as too empty
-    g.edges.forEach((e, i) => { if(e.mb > 0){ if(!g.zoned && sparse(e)){ skipped += e.mb; return; } items.push({ i, k:(tree.d[e.a] + tree.d[e.b]) / 2, v:tree.d[e.a] <= tree.d[e.b] ? e.b : e.a }); } });
+    // Disconnected streets cannot be delivered on this walking route, even when the flyer target exceeds reachable capacity.
+    g.edges.forEach((e, i) => { if(e.mb > 0){ if(!Number.isFinite(tree.d[e.a]) || !Number.isFinite(tree.d[e.b])){ skipped += e.mb; return; } if(!g.zoned && sparse(e)){ skipped += e.mb; return; } items.push({ i, k:(tree.d[e.a] + tree.d[e.b]) / 2, v:tree.d[e.a] <= tree.d[e.b] ? e.b : e.a }); } });
     // 2. drop poor branches: along the shortest-path tree from the start, a branch (road out to somewhere) is only worth walking
     //    if it brings enough mailboxes per km (walking out and back). Rich far villages survive, long empty spurs do not.
     const B = new Float64Array(n), Lc = new Float64Array(n), kids = Array.from({ length:n }, () => []);
@@ -1267,25 +1410,55 @@
   function planFlyers(g, start, flyers, n, opt){
     opt = opt || {};
     g = zoneView(g, opt.zone, opt.must);
-    const sel = selectWithMust(g, start, flyers, opt.must);
+    // Time-first mode already selected the nearest reachable street prefix.
+    // Do not run selectForFlyers again: its density/cluster optimizer can drop
+    // near residential side streets in favour of distant high-mailbox blocks.
+    const sel = Array.isArray(opt.selectedEdgeIds)
+      ? (() => {
+          const ids = [...new Set(opt.selectedEdgeIds)]
+            .filter(i => Number.isInteger(i) && i >= 0 && i < g.edges.length && g.edges[i].mb > 0);
+          return { ids, mailboxes:ids.reduce((sum, i) => sum + g.edges[i].mb, 0) };
+        })()
+      : selectWithMust(g, start, flyers, opt.must);
     const total = sel.ids.reduce((s, i) => s + g.edges[i].len, 0), mbTotal = sel.mailboxes || 1;
     const w = e => 0.5 * e.len / (total || 1) + 0.5 * e.mb / mbTotal;
-    const N = n || 1, build = (parts, rootNode) => parts.map((part, k) => {
-      const r = planPart(g, part, start, rootNode);
-      const boxes = []; let mb = 0; for(const i of part){ mb += g.edges[i].mb; for(const b of g.edges[i].boxes) boxes.push(b); }
-      return { idx:k, ...r, part, mailboxes:mb, boxes, minutes:routeMinutes(r.length_m, mb) };
-    });
+    const N = n || 1, build = (parts, rootNode) => { const own = new Map(); parts.forEach((p, k) => p.forEach(e => own.set(e, k)));
+      return parts.map((part, k) => {
+        const rr = planPart(g, part, start, rootNode, opt.walkTree), { walked, ...r } = rr;
+        const boxes = []; let mb = 0; for(const i of part){ mb += g.edges[i].mb; for(const b of g.edges[i].boxes) boxes.push(b); }
+        // metres walked on streets that another worker delivers (crossing his area); not saved with the route
+        let foreign = 0; for(const e of walked || []){ const o = own.get(e); if(o != null && o !== k) foreign += g.edges[e].len; }
+        const out = { idx:k, ...r, part, mailboxes:mb, boxes, minutes:routeMinutes(r.length_m, mb), transit:rr.transit };   // transit: for drawing only (not saved)
+        Object.defineProperty(out, 'foreign_m', { value:Math.round(foreign), enumerable:false });
+        return out;
+      }); };
     // Equal slices of the street length give unequal days: the walk to far villages and back is not in the weights.
     // So several candidate splits are built (equal slices + time-balanced cuts from different starting angles), each is
     // every split is cleaned up so each worker gets ONE connected area (no detached streets inside a colleague's area), evened out
     // along the borders, routed for real, and scored: the slowest worker first, total walking second.
     const score = rs => { const m = rs.map(r => r.minutes), mx = Math.max(...m), sum = m.reduce((a, b) => a + b, 0); return mx + 0.3 * sum / m.length + 0.01 * (mx - Math.min(...m)); };
     let bestParts = null, routes = null, builds = 0;
-    const tryParts = parts => { const rs = build(parts); builds++; if(!routes || score(rs) < score(routes)){ routes = rs; bestParts = parts; return true; } return false; };
+    const two = opt.compact && N === 2 && !opt.legacySplit, tidy = two ? strictTidy : tidyParts;
+    // two workers: whole areas first (no detached piece, short border), then the hours – a difference up to 15 % of the
+    // average is fine, above it every % costs; the slowest worker still decides between otherwise equal splits
+    const splitScore = (rs, parts) => {
+      if(!two) return score(rs) + (opt.compact ? 250 * mixShare(g, parts) : 0);
+      const m = rs.map(r => r.minutes), mean = m.reduce((a, b) => a + b, 0) / m.length, spread = mean ? (Math.max(...m) - Math.min(...m)) / mean : 0;
+      return score(rs) + 6000 * Math.max(0, spread - 0.15) + 400 * (countPieces(g, parts) - parts.length) + 500 * mixShare(g, parts) + 0.05 * rs.reduce((a, r) => a + (r.foreign_m || 0), 0);
+    };
+    const tryParts = parts => { const rs = build(parts); builds++; if(!routes || splitScore(rs, parts) < splitScore(routes, bestParts)){ routes = rs; bestParts = parts; return true; } return false; };
     // every candidate with its stray bits handed over; the three best are also evened out along the borders
     const cands = [partition(g, start, N, sel.ids, w), ...(N > 1 ? balancedSplits(g, start, N, sel.ids, 8) : [])];
-    const tried = cands.map(raw => { const t = tidyParts(g, raw), rs = build(t); builds++; if(!routes || score(rs) < score(routes)){ routes = rs; bestParts = t; } return { t, sc:score(rs) }; });
-    if(N > 1) for(const { t } of tried.sort((a, b) => a.sc - b.sc).slice(0, 3)) tryParts(balanceParts(g, t));
+    if(opt.compact) cands.push(...centreSplits(g, N, sel.ids, w, 4));
+    if(two){
+      // straight cuts: rough pre-check without routing (pieces, border, rough hours), only the best few are routed for real
+      const rough = t => { const c = t.map(p => p.reduce((a, e) => a + edgeMin(g.edges[e]), 0)), mean = (c[0] + c[1]) / 2;
+        return 400 * (countPieces(g, t) - 2) + 500 * mixShare(g, t) + 6000 * Math.max(0, Math.abs(c[0] - c[1]) / (mean || 1) - 0.15); };
+      const lines = lineSplits(g, sel.ids, w).map(raw => balanceParts(g, strictTidy(g, raw), 20, strictTidy)).map(t => ({ t, r:rough(t) })).sort((a, b) => a.r - b.r);
+      cands.push(...lines.slice(0, 4).map(x => x.t));
+    }
+    const tried = cands.map(raw => { const t = tidy(g, raw), rs = build(t), sc = splitScore(rs, t); builds++; if(!routes || sc < splitScore(routes, bestParts)){ routes = rs; bestParts = t; } return { t, sc }; });
+    if(N > 1) for(const { t } of tried.sort((a, b) => a.sc - b.sc).slice(0, 3)) tryParts(balanceParts(g, t, undefined, tidy));
     if(N > 1){
       // fine tuning with the real routes: the slowest worker hands streets at the border to a faster neighbour
       // (a strip grown from the shared border, or the last pieces of its sector), stray bits are cleaned up again
@@ -1293,10 +1466,10 @@
         const m = routes.map(r => r.minutes), own = owners(g, bestParts), P = m.indexOf(Math.max(...m));
         let better = false;
         for(const Q of [...neighbours(g, bestParts, P, own)].filter(q => m[q] < m[P] * 0.95).sort((a, b) => m[a] - m[b]).slice(0, 2)){
-          for(const f of [0.5, 0.25]){ const parts = shiftStrip(g, bestParts, P, Q, (m[P] - m[Q]) * f, own); if(parts && tryParts(parts)){ better = true; break; } }
+          for(const f of [0.5, 0.25]){ const parts = shiftStrip(g, bestParts, P, Q, (m[P] - m[Q]) * f, own, tidy); if(parts && tryParts(parts)){ better = true; break; } }
           if(better) break;
         }
-        if(!better){   // the old way: neighbours in the ring of sectors swap their border pieces
+        if(!better && !two){   // (two workers: no ring swap – it hands over pieces from the far end of a sector)   // the old way: neighbours in the ring of sectors swap their border pieces
           const parts = bestParts.map(p => p.slice());
           for(let k = 0; k < N; k++){
             const j = (k + 1) % N, a = m[k], b = m[j];
@@ -1312,20 +1485,24 @@
     const hpd = opt.hoursPerDay || WORK_HOURS, maxDays = opt.days || 1;
     const dayInfo = r => ({ length_m:r.length_m, street_m:r.street_m, minutes:r.minutes, mailboxes:r.mailboxes });
     const withDays = (part, k, base) => {
-      const nd = Math.min(maxDays, Math.max(1, Math.ceil(base.minutes / 60 / hpd)));
-      if(nd < 2 || part.length < nd) return { ...base, days:[{ i0:0, i1:Math.max(0, base.path.length - 1), ...dayInfo(base) }] };
-      // Sectors around the start alone give long thin wedges when the whole area lies on one side of the start: the days
-      // then run side by side through the same streets. So compact candidates are added too (near/far bands along the walking
-      // distance, sectors around the area's own centre), and a split whose days interleave is penalised.
-      const raw = [partition(g, start, nd, part, w), ...balancedSplits(g, start, nd, part, 4), ...bandSplits(g, start, nd, part, w), ...centreSplits(g, nd, part, w, 4)];
-      const cands = raw.flatMap(ps => { const t = tidyParts(g, ps); return [ps, t, balanceParts(g, t)]; });
+      const minDays = Math.min(maxDays, Math.max(1, Math.ceil(base.minutes / 60 / hpd)));
+      if(minDays < 2 || part.length < minDays) return { ...base, days:[{ i0:0, i1:Math.max(0, base.path.length - 1), ...dayInfo(base) }] };
+      // Compact cuts may add enough walking that a shift no longer fits.
+      // In walking mode, try the next available work day before dropping streets.
+      const lastDayCount = opt.compact ? Math.min(maxDays, part.length) : minDays;
       let best = null;
-      for(const ps of cands){
-        const rs = build(ps.filter(x => x.length), base.root);
-        if(rs.length < 2) continue;
-        const mx = Math.max(...rs.map(r => r.minutes)), mn = Math.min(...rs.map(r => r.minutes));
-        const sc = mx + 0.3 * rs.reduce((a, r) => a + r.minutes, 0) / rs.length + 0.01 * (mx - mn) + 250 * mixShare(g, ps.filter(x => x.length));
-        if(!best || sc < best.sc){ best = { rs, sc }; }
+      for(let nd = minDays; nd <= lastDayCount; nd++){
+        const raw = [partition(g, start, nd, part, w), ...balancedSplits(g, start, nd, part, 4), ...bandSplits(g, start, nd, part, w), ...centreSplits(g, nd, part, w, 4)];
+        const cands = raw.flatMap(ps => { const t = tidyParts(g, ps); return [ps, t, balanceParts(g, t)]; });
+        for(const ps of cands){
+          const nonempty = ps.filter(x => x.length), rs = build(nonempty, base.root);
+          if(rs.length < 2) continue;
+          const mx = Math.max(...rs.map(r => r.minutes)), mn = Math.min(...rs.map(r => r.minutes));
+          const overflow = opt.compact ? Math.max(0, mx - hpd * 60) : 0;
+          const sc = mx + 0.3 * rs.reduce((a, r) => a + r.minutes, 0) / rs.length + 0.01 * (mx - mn) + 250 * mixShare(g, nonempty);
+          if(!best || overflow < best.overflow || (overflow === best.overflow && sc < best.sc)) best = { rs, sc, overflow };
+        }
+        if(best?.overflow === 0) break;
       }
       if(!best) return { ...base, days:[{ i0:0, i1:Math.max(0, base.path.length - 1), ...dayInfo(base) }] };
       const path = [], steps = [], boxes = [], days = [];
@@ -1349,6 +1526,6 @@
     return partition(g, start, n).map((part, k) => ({ idx:k, ...planPart(g, part, start) }));
   }
 
-  const api = { reserveFor, censusFill, setTileStamp, setPace, denseEntry, pathRuns, emptyGap, tilesFor, qTile, compactTile, mergeTiles, decodeTile, fetchOwnTile, TILES_URL, TILE_V, MUST_MAX_R, mustEdges, mustPick, mustRadius, selectWithMust, zoneView, COLORS, densifyPath, makeTracker, DIR_FROM, makeBoxCounter, walkRuns, DRIVE_MS, DRIVE_MIN_M, DRIVE_NET_M, fetchStreets, fetchStreetsAround, fetchBuildings, parseBuildings, estimateMailboxes, attachBuildings, selectForFlyers, nextRadius, MAX_R, planFlyers, loadForFlyers, capacity, hull, buildGraph, largestComponent, partition, planPart, planRoutes, loadZone, suggestWorkers, hours, routeMinutes, dist, inPoly, lineLen, WORK_HOURS, WALK_KMH, BOX_SEC };
+  const api = { linkedPieces, walkingTransfers, walkingTreeCache, reserveFor, censusFill, setTileStamp, setPace, denseEntry, pathRuns, emptyGap, tilesFor, qTile, compactTile, mergeTiles, decodeTile, fetchOwnTile, TILES_URL, TILE_V, MUST_MAX_R, mustEdges, mustPick, mustRadius, selectWithMust, zoneView, COLORS, densifyPath, makeTracker, DIR_FROM, makeBoxCounter, walkRuns, DRIVE_MS, DRIVE_MIN_M, DRIVE_NET_M, fetchStreets, fetchStreetsAround, fetchBuildings, parseBuildings, estimateMailboxes, attachBuildings, selectForFlyers, nextRadius, MAX_R, planFlyers, loadForFlyers, capacity, hull, buildGraph, largestComponent, partition, planPart, planRoutes, loadZone, suggestWorkers, hours, routeMinutes, dist, inPoly, lineLen, WORK_HOURS, WALK_KMH, BOX_SEC };
   if(typeof module !== 'undefined' && module.exports) module.exports = api; else root.Planner = api;
 })(typeof window !== 'undefined' ? window : globalThis);
