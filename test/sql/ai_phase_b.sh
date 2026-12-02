@@ -34,10 +34,11 @@ grant usage on schema public to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;      -- like Supabase
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 create table companies(id uuid primary key, name text not null, bot_enabled boolean not null default false);
-create table admins(user_id uuid primary key, company_id uuid);
+create table admins(user_id uuid primary key, company_id uuid, role text not null default 'admin');
 create table platform_admins(user_id uuid primary key);
 create table workers(id uuid primary key, name text, token uuid, company_id uuid);
-create table tasks(id uuid primary key, company_id uuid, title text);
+create table tasks(id uuid primary key, company_id uuid, title text, lead_id uuid);
+create table lead_log(id bigserial primary key, task_id uuid, kind text, detail jsonb, by_user uuid, at timestamptz default now());
 create table task_plans(id uuid primary key, task_id uuid references tasks(id), worker_id uuid);
 create table help_requests(id uuid primary key default gen_random_uuid(), company_id uuid not null references companies(id) on delete cascade, worker_id uuid not null references workers(id) on delete cascade,
   task_id uuid references tasks(id) on delete set null, plan_id uuid references task_plans(id) on delete set null, reason text not null, body text, lat double precision, lng double precision,
@@ -47,6 +48,9 @@ create table notifications(id uuid primary key default gen_random_uuid(), worker
   task_id uuid, plan_id uuid, created_at timestamptz not null default now(), read_at timestamptz);
 alter table help_requests enable row level security; alter table notifications enable row level security;
 create function public.my_company() returns uuid language sql stable security definer set search_path to 'public' as \$f\$ select company_id from public.admins where user_id = auth.uid() \$f\$;
+create function public.my_role() returns text language sql stable security definer set search_path to 'public' as \$f\$ select role from public.admins where user_id = auth.uid() \$f\$;
+create function public._lead_log(p_task uuid, p_kind text, p_detail jsonb) returns void language plpgsql security definer set search_path to 'public' as \$f\$
+begin if public.my_role() = 'lead' then insert into lead_log(task_id, kind, detail, by_user) values (p_task, p_kind, p_detail, auth.uid()); end if; end \$f\$;
 create function public.is_master() returns boolean language sql stable security definer set search_path to 'public' as \$f\$ select exists(select 1 from platform_admins where user_id = auth.uid()) \$f\$;
 create policy help_requests_admin_read on help_requests for select using (company_id = my_company());
 create function public._worker(p_token uuid) returns workers language plpgsql security definer set search_path to 'public' as \$f\$
@@ -54,7 +58,7 @@ declare w workers; begin select * into w from workers where token = p_token; if 
 create function public._help_bot_ping(p_id uuid) returns void language plpgsql security definer set search_path to 'public' as \$f\$ begin null; end \$f\$;
 revoke execute on function public._worker(uuid), public._help_bot_ping(uuid) from public, anon, authenticated;
 insert into companies values ('$COA', 'Firma A', true), ('$COB', 'Firma B', true);
-insert into admins values ('$ADA', '$COA'), ('$ADB', '$COB');
+insert into admins values ('$ADA', '$COA', 'admin'), ('$ADB', '$COB', 'admin');
 insert into workers values ('$WA', 'Anna Schmidt', '$TOKA', '$COA'), ('$WB', 'Boris Petrov', gen_random_uuid(), '$COB');
 insert into tasks values ('$TA', '$COA', 'Auftrag A'); insert into task_plans values ('$PA', '$TA', '$WA');
 SQL

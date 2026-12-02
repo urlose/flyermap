@@ -1,4 +1,4 @@
--- help_request and help_resolve exactly as in production on 16.11.2026 (md5 e644a18d… / fc2e4c97…), for the SQL tests
+-- help_request and help_resolve exactly as in production on 16.11.2026 (md5 e644a18d… / d4f36643… – help_resolve with the team-lead check of 01.12.2026), for the SQL tests
 CREATE OR REPLACE FUNCTION public.help_request(p_token uuid, p_plan_id uuid, p_reason text, p_text text, p_lat double precision DEFAULT NULL::double precision, p_lng double precision DEFAULT NULL::double precision)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -45,6 +45,7 @@ begin
   if co is null then raise exception 'not_admin'; end if;
   select * into h from help_requests where id = p_id and company_id = co;
   if not found then raise exception 'not_found'; end if;
+  if public.my_role() = 'lead' and not exists(select 1 from tasks where id = h.task_id and lead_id = auth.uid()) then raise exception 'not_your_task'; end if;
   update help_requests set status = 'done', answer = nullif(trim(coalesce(p_answer, '')), ''), answered_at = now(), answered_by = auth.uid() where id = p_id;
   if nullif(trim(coalesce(p_answer, '')), '') is not null then
     begin
@@ -52,6 +53,7 @@ begin
     exception when others then null;
     end;
   end if;
+  perform public._lead_log(h.task_id, 'help', jsonb_build_object('worker', (select name from workers where id = h.worker_id), 'answer', left(coalesce(p_answer, ''), 300)));
 end $function$
 ;
 
