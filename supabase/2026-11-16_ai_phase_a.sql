@@ -81,6 +81,8 @@ begin
   if co is null then raise exception 'not_admin'; end if;
   select * into h from help_requests where id = p_id and company_id = co;
   if not found then raise exception 'not_found'; end if;
+  -- team lead (01.12.2026): only reports of his own orders, every answer goes into lead_log
+  if public.my_role() = 'lead' and not exists(select 1 from tasks where id = h.task_id and lead_id = auth.uid()) then raise exception 'not_your_task'; end if;
   -- closing without text keeps the earlier answer (e.g. the automatic one); a new text replaces it, the automatic text
   -- stays in auto_answer (all expressions below see the row as it was before this update)
   update help_requests set status = 'done', answer = coalesce(v_ans, answer),
@@ -92,6 +94,7 @@ begin
     exception when others then null;
     end;
   end if;
+  perform public._lead_log(h.task_id, 'help', jsonb_build_object('worker', (select name from workers where id = h.worker_id), 'answer', left(coalesce(p_answer, ''), 300)));
 end $function$;
 
 -- 4. help_request2: the same report + optional number / flyer detail ------------------------------------------------------

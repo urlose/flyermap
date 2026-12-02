@@ -1,5 +1,5 @@
 -- Rollback of 2026-11-16_ai_phase_a.sql: help_request and help_resolve exactly as read from production on 16.11.2026
--- (md5 of pg_get_functiondef: help_request e644a18d9b4d2c3bccdaa60cc8344f9c, help_resolve fc2e4c979f88471ee918029c6377964c),
+-- (md5 of pg_get_functiondef: help_request e644a18d9b4d2c3bccdaa60cc8344f9c, help_resolve d4f36643e30bd77ab045cb0f9fd3e88a since the team-lead role of 01.12.2026),
 -- new functions and tables removed, the three new columns dropped.
 -- WARNING: drops data that only exists in the new objects (amount/detail/auto_answer, rule sets, admin notifications).
 -- It also brings back the bug "closing with an empty answer wipes the automatic answer".
@@ -58,6 +58,7 @@ begin
   if co is null then raise exception 'not_admin'; end if;
   select * into h from help_requests where id = p_id and company_id = co;
   if not found then raise exception 'not_found'; end if;
+  if public.my_role() = 'lead' and not exists(select 1 from tasks where id = h.task_id and lead_id = auth.uid()) then raise exception 'not_your_task'; end if;
   update help_requests set status = 'done', answer = nullif(trim(coalesce(p_answer, '')), ''), answered_at = now(), answered_by = auth.uid() where id = p_id;
   if nullif(trim(coalesce(p_answer, '')), '') is not null then
     begin
@@ -65,6 +66,7 @@ begin
     exception when others then null;
     end;
   end if;
+  perform public._lead_log(h.task_id, 'help', jsonb_build_object('worker', (select name from workers where id = h.worker_id), 'answer', left(coalesce(p_answer, ''), 300)));
 end $function$
 ;
 
