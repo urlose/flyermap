@@ -358,3 +358,6 @@ Object.assign(T.ru, { solTitle:'Проверенные решения', solSave:
   solRm_link:'ссылки', solRm_email:'e-mail', solRm_id:'ID', solRm_iban:'IBAN', solRm_coords:'координаты', solRm_phone:'телефоны', solRm_address:'адреса', solRm_name:'имена',
   solErr_not_admin:'Сохранять решения могут только админы.', solErr_review_outdated:'Текст тем временем изменился – проверь ещё раз.', solErr_personal_data_found:'В тексте ещё есть личные данные – убери их.',
   solErr_text_required:'Ситуация и ответ не могут быть пустыми.', solErr_draft_exists:'Черновик этого решения уже есть.', solErr_not_draft:'Это решение уже одобрено.' });
+// routes of the colleagues in the same order (02.12.2026)
+Object.assign(T.de, { colRoutes:'Routen der Kollegen', colRouteOf:'Route von {n} · {p} % erledigt – lila gestrichelt = noch offen', colleague:'Kollege', colNone:'Keine Kollegen-Routen in diesem Auftrag.' });
+Object.assign(T.ru, { colRoutes:'Маршруты коллег', colRouteOf:'Маршрут: {n} · пройдено {p} % – фиолетовый пунктир = ещё не пройдено', colleague:'коллега', colNone:'В этом заказе нет маршрутов коллег.' });

@@ -262,3 +262,4 @@ Object.assign(T.en, { solTitle:'Verified solutions', solSave:'Save as solution',
   solRm_link:'links', solRm_email:'e-mails', solRm_id:'IDs', solRm_iban:'IBAN', solRm_coords:'coordinates', solRm_phone:'phone numbers', solRm_address:'addresses', solRm_name:'names',
   solErr_not_admin:'Only admins can save solutions.', solErr_review_outdated:'The text changed in the meantime – please check again.', solErr_personal_data_found:'The text still contains personal data – please remove it.',
   solErr_text_required:'Situation and answer must not be empty.', solErr_draft_exists:'A draft of this solution already exists.', solErr_not_draft:'This solution is already approved.' });
+Object.assign(T.en, { colRoutes:'Colleagues\' routes', colRouteOf:'Route of {n} · {p} % done – dashed = still open', colleague:'colleague', colNone:'No colleagues\' routes in this order.' });

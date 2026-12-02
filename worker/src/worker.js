@@ -2,6 +2,7 @@ import L from 'leaflet';
 import { registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import Planner from '../../admin/planner.js';
+import { loadColleagues, drawColleagues, nearestColleagueOpen } from './colleagues.js';
 import { makeNav, dayProgress, nearestOpen, rerouteDay, stepsFromPath, checkpoints, addSkips, openStraight, pieceAt, piecesBoxes, pickReserve, insertDetour, cutRemoved } from './nav.js';
 import { REASONS, faqFor } from './help.js';
 import { drawPieces, legendHtml, arrowsAlong, drawCps, showCp, ROUTE_C } from './routedraw.js';
@@ -276,6 +277,9 @@ async function startHereOrAsk(task, plan, prev){
   let near = null;
   if(here && plan && plan.path && plan.path.length > 1){ const tr = addSkips(Planner.makeTracker(plan.path), plan); if(prev && prev.length) tr.addTrack(prev); near = nearestOpen(plan, tr, here.lat, here.lng); }
   if(near && near.d - slack <= START_RADIUS) return { ok:true, day:near.day };
+  // helping a colleague (02.12.2026): close to an open place of a colleague's route in the same order is fine too
+  if(here && !task._zone){ try{ const cols = await loadColleagues(W.token, task.id); const cn = cols.length ? nearestColleagueOpen(cols, prev && prev.length ? [prev] : [], here.lat, here.lng) : null;
+    if(cn && cn.d - slack <= START_RADIUS) return { ok:true }; }catch{} }
   // allowed by the admin for this worker: start anywhere (the day = the open part nearest to here)
   if(W.me && W.me.start_anywhere) return { ok:true, day:near && near.d < 3000 ? near.day : undefined };
   if(d != null && d - slack <= START_RADIUS) return { ok:true };
@@ -600,6 +604,7 @@ function viewTaskDetail(task){
   const m = makeMap($('#tdMap'), [task.start_lat, task.start_lng], 14, { dragging:true });
   const base = drawTaskBase(m, task), { b } = base; fit(m, b, 16);
   if(task._zone) (task._base.others || []).filter(o => o.place && o.place === plan.place && o.path && o.path.length > 1).forEach(o => L.polyline(Planner.pathRuns(o.path), { color:'#64748B', weight:3, opacity:.45, dashArray:'4 6', interactive:false }).addTo(m));   // the colleague's part of the same place, faded
+  if(!task._zone && plan && st !== 'open') colleagueToggle(m, task, () => (W.route && W.route.task && W.route.task.id === task.id && W.prev ? [W.prev] : []), '#tdMap');
   if($('#go')) $('#go').onclick = () => beginRoute(task);
   commitNote(rpc, W.token, $('#cmNote'));
   if($('#tdHelp')) $('#tdHelp').onclick = () => viewHelp(plan.id, () => viewTaskDetail(task));
@@ -905,6 +910,22 @@ function viewMap(){
   else { $('#toTasks').onclick = () => workerTab('tasks'); if(navigator.geolocation) navigator.geolocation.getCurrentPosition(p => { try{ m.setView([p.coords.latitude, p.coords.longitude], 15); L.marker([p.coords.latitude, p.coords.longitude], { icon:dot('me-dot', 20) }).addTo(m); }catch{} }, () => {}); }
 }
 
+// "Routen der Kollegen" (02.12.2026): a button on the map; on: the colleagues' routes of this order, refreshed every minute
+function colleagueToggle(m, task, tracks, under){
+  const g = L.layerGroup(); let on = false, timer = null;
+  const label = (p, pc) => t('colRouteOf', { n:p.who || t('colleague'), p:pc });
+  const paint = async fresh => { const list = await loadColleagues(W.token, task.id, fresh); if(!on) return; drawColleagues(g, list, tracks().filter(x => x && x.length), label);
+    if(!list.length){ toast(t('colNone')); set(false); } };
+  const btn = document.createElement('button'); btn.type = 'button';
+  const set = v => { on = v; btn.classList.toggle('on', v); btn.setAttribute('aria-pressed', v ? 'true' : 'false');
+    if(v){ g.addTo(m); paint(false); timer = setInterval(() => { if(!document.body.contains(btn)){ clearInterval(timer); return; } paint(true); }, 60e3); } else { g.remove(); clearInterval(timer); } };
+  btn.onclick = () => set(!on);
+  if(under){ btn.className = 'btn ghost small col-btn'; btn.innerHTML = `${ICONS.users}<span>${esc(t('colRoutes'))}</span>`; const el = $(under); if(el) el.after(btn); }
+  else { btn.className = 'icon-btn map-btn map-btn3'; btn.setAttribute('aria-label', t('colRoutes')); btn.title = t('colRoutes'); btn.innerHTML = ICONS.users; $('#fullMap').parentNode.appendChild(btn); }
+  // only when there is a colleague in this order at all
+  loadColleagues(W.token, task.id).then(list => { if(!list.length) btn.remove(); });
+}
+
 function viewTracking(){
   const task = routeTask(); ensureTracker();
   const hasPlan = !!W.tracker, paused = !!W.route.paused, quota = task && !task.no_quota && task.quota_m30;
@@ -932,6 +953,7 @@ function viewTracking(){
   const last = W.track[W.track.length - 1];
   const m = makeMap($('#fullMap'), last ? [last[0], last[1]] : task ? [task.start_lat, task.start_lng] : null, 16);
   // navigation along the planned line: which working day we are on, and the next turn
+  if(task && task.id && !task._zone) colleagueToggle(m, task, () => [W.prev || [], W.track], null);
   const plan = task && task.plan, nav = hasPlan && plan && plan.path && plan.path.length > 1 ? makeNav(plan) : null;
   if(nav){ nav.setDoneCheck(i => W.tracker.isDone(i)); nav.setPosFromSample(W.tracker.nextIndex()); if(W.route.dayIdx == null){ W.route.dayIdx = nav.dayAt(); saveRoute(); }
     // this session's day is finished (≥ 95 %, e.g. the admin closed the rest): go on with the next unfinished day
@@ -1050,7 +1072,8 @@ function viewTracking(){
       q.className = 'quota ' + (wm < 5 ? '' : got >= need * .95 ? '' : got >= need * .7 ? 'warn' : 'bad');
       $('#quotaTxt').textContent = t('quotaLine', { a:fmtN(got), b:fmtN(quota) });
       // under 60 % of the quota (after 15 minutes of work): a warning that stays until it is read, at most every 20 minutes (02.12.2026)
-      if(wm >= 15 && got < need * .6 && !W.route.paused && !W.sim && Date.now() - (W.route.slowWarned || 0) > 20 * 60e3){
+      const lastFix = W.track.length ? W.track[W.track.length - 1][2] : 0;   // no GPS for 3 minutes: no warning (it would be the phone, not the walker)
+      if(wm >= 15 && got < need * .6 && !W.route.paused && !W.sim && Date.now() - lastFix < 3 * 60e3 && Date.now() - (W.route.slowWarned || 0) > 20 * 60e3){
         W.route.slowWarned = Date.now(); saveRoute();
         const mo = warnBox(t('slowT'), t('slowQ', { p:Math.round(100 * got / Math.max(1, need)) }), t('slowOk'));
         const b = document.createElement('button'); b.className = 'btn ghost'; b.textContent = t('slowWhy');
