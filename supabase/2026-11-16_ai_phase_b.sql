@@ -152,7 +152,7 @@ create trigger help_outcome after update of status on public.help_requests for e
 create or replace function public.help_outcome_set(p_request uuid, p_outcome text)
  returns void language plpgsql security definer set search_path to 'public'
 as $function$
-declare co uuid := public.my_company();
+declare co uuid := public.my_company_rw();
 begin
   if co is null then raise exception 'not_admin'; end if;
   if p_outcome not in ('taken', 'edited', 'rejected') then raise exception 'outcome_invalid'; end if;
@@ -210,13 +210,14 @@ revoke all on function public._help_solution_frozen() from public, anon, authent
 drop trigger if exists help_solution_frozen on public.help_solutions;
 create trigger help_solution_frozen before update on public.help_solutions for each row execute function public._help_solution_frozen();
 
+-- Full admins only (my_company_rw: not team lead / coordinator, 02.12.2026) for all admin functions below.
 -- admin: save a solution (from a report or free). Texts are cleaned on the server; the cleaned version is returned so the
 -- admin can check it before approving. Empty scenario / answer are taken from the report.
 create or replace function public.help_solution_propose(p_request uuid, p_scenario text default null, p_answer text default null,
   p_category text default null, p_mode text default null, p_rule_id text default null)
  returns jsonb language plpgsql security definer set search_path to 'public'
 as $function$
-declare co uuid := public.my_company(); h help_requests; s jsonb; a jsonb; v_id uuid; v_cat text;
+declare co uuid := public.my_company_rw(); h help_requests; s jsonb; a jsonb; v_id uuid; v_cat text;
 begin
   if co is null then raise exception 'not_admin'; end if;
   if p_request is not null then
@@ -242,7 +243,7 @@ grant execute on function public.help_solution_propose(uuid, text, text, text, t
 create or replace function public.help_solution_update(p_id uuid, p_scenario text, p_answer text, p_category text default null, p_mode text default null, p_rule_id text default null)
  returns jsonb language plpgsql security definer set search_path to 'public'
 as $function$
-declare co uuid := public.my_company(); x help_solutions; s jsonb; a jsonb;
+declare co uuid := public.my_company_rw(); x help_solutions; s jsonb; a jsonb;
 begin
   if co is null then raise exception 'not_admin'; end if;
   select * into x from help_solutions where id = p_id and company_id = co;
@@ -269,7 +270,7 @@ drop function if exists public.help_solution_approve(uuid);
 create or replace function public.help_solution_approve(p_id uuid, p_scenario_seen text, p_answer_seen text)
  returns void language plpgsql security definer set search_path to 'public'
 as $function$
-declare co uuid := public.my_company(); x help_solutions;
+declare co uuid := public.my_company_rw(); x help_solutions;
 begin
   if co is null then raise exception 'not_admin'; end if;
   select * into x from help_solutions where id = p_id and company_id = co for update;
@@ -293,7 +294,7 @@ grant execute on function public.help_solution_approve(uuid, text, text) to auth
 create or replace function public.help_solution_revise(p_id uuid)
  returns uuid language plpgsql security definer set search_path to 'public'
 as $function$
-declare co uuid := public.my_company(); x help_solutions; v_id uuid;
+declare co uuid := public.my_company_rw(); x help_solutions; v_id uuid;
 begin
   if co is null then raise exception 'not_admin'; end if;
   select * into x from help_solutions where id = p_id and company_id = co;
@@ -312,7 +313,7 @@ grant execute on function public.help_solution_revise(uuid) to authenticated, se
 create or replace function public.help_solution_archive(p_id uuid)
  returns void language plpgsql security definer set search_path to 'public'
 as $function$
-declare co uuid := public.my_company();
+declare co uuid := public.my_company_rw();
 begin
   if co is null then raise exception 'not_admin'; end if;
   update help_solutions set status = 'archived', archived_at = now(), updated_at = now() where id = p_id and company_id = co and status <> 'archived';

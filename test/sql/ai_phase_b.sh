@@ -19,7 +19,7 @@ B="$ROOT/supabase/2026-11-16_ai_phase_b.sql"; A=${AI_A_SQL:-}
 [ "$ORDER" = main ] || [ -f "$A" ] || { echo "ORDER=$ORDER needs AI_A_SQL"; exit 2; }
 
 COA=c0000000-0000-4000-8000-00000000000a; COB=c0000000-0000-4000-8000-00000000000b
-ADA=a0000000-0000-4000-8000-00000000000a; ADB=a0000000-0000-4000-8000-00000000000b
+ADA=a0000000-0000-4000-8000-00000000000a; LDA=a0000000-0000-4000-8000-0000000000ad; ADB=a0000000-0000-4000-8000-00000000000b
 WA=e0000000-0000-4000-8000-00000000000a; WB=e0000000-0000-4000-8000-00000000000b
 TOKA=f0000000-0000-4000-8000-00000000000a; TA=10000000-0000-4000-8000-00000000000a; PA=20000000-0000-4000-8000-00000000000a
 
@@ -48,6 +48,7 @@ create table notifications(id uuid primary key default gen_random_uuid(), worker
   task_id uuid, plan_id uuid, created_at timestamptz not null default now(), read_at timestamptz);
 alter table help_requests enable row level security; alter table notifications enable row level security;
 create function public.my_company() returns uuid language sql stable security definer set search_path to 'public' as \$f\$ select company_id from public.admins where user_id = auth.uid() \$f\$;
+create function public.my_company_rw() returns uuid language sql stable security definer set search_path to 'public' as \$f\$ select company_id from public.admins where user_id = auth.uid() and role = 'admin' \$f\$;
 create function public.my_role() returns text language sql stable security definer set search_path to 'public' as \$f\$ select role from public.admins where user_id = auth.uid() \$f\$;
 create function public._lead_log(p_task uuid, p_kind text, p_detail jsonb) returns void language plpgsql security definer set search_path to 'public' as \$f\$
 begin if public.my_role() = 'lead' then insert into lead_log(task_id, kind, detail, by_user) values (p_task, p_kind, p_detail, auth.uid()); end if; end \$f\$;
@@ -58,7 +59,7 @@ declare w workers; begin select * into w from workers where token = p_token; if 
 create function public._help_bot_ping(p_id uuid) returns void language plpgsql security definer set search_path to 'public' as \$f\$ begin null; end \$f\$;
 revoke execute on function public._worker(uuid), public._help_bot_ping(uuid) from public, anon, authenticated;
 insert into companies values ('$COA', 'Firma A', true), ('$COB', 'Firma B', true);
-insert into admins values ('$ADA', '$COA', 'admin'), ('$ADB', '$COB', 'admin');
+insert into admins values ('$ADA', '$COA', 'admin'), ('$ADB', '$COB', 'admin'), ('$LDA', '$COA', 'lead');
 insert into workers values ('$WA', 'Anna Schmidt', '$TOKA', '$COA'), ('$WB', 'Boris Petrov', gen_random_uuid(), '$COB');
 insert into tasks values ('$TA', '$COA', 'Auftrag A'); insert into task_plans values ('$PA', '$TA', '$WA');
 SQL
@@ -133,6 +134,7 @@ ok "answer: own worker name and Russian address removed" "$(echo "$AN" | grep -q
 ok "what was removed is recorded" "$( [ "$(sq "select redactions ?& array['name','phone','email','address','coords','link','id','iban'] from help_solutions where id='$S1'")" = t ] && echo 1 )"
 ok "normal words are kept (\"Flyer\", \"Studio\", numbers like 10 000)" "$(api authenticated "$ADA" "select public.help_solution_propose(null, 'Es sind 10000 Flyer und 1.200 Briefkästen', 'Flyer ins Studio bringen', 'flyers', null, null)" >/dev/null; [ "$(sq "select scenario from help_solutions where category='flyers' and source_request_id is null")" = 'Es sind 10000 Flyer und 1.200 Briefkästen' ] && echo 1)"
 r=$(api authenticated "$ADB" "select public.help_solution_propose('$R2', 'x', 'y', null, null, null)"); ok "admin B cannot save a solution from A's report → not_found" "$( [ "$r" = not_found ] && echo 1 )"
+r=$(api authenticated "$LDA" "select public.help_solution_propose('$R2', 'x', 'y', null, null, null)"); ok "team lead cannot save a solution (full admins only) → not_admin" "$( [ "$r" = not_admin ] && echo 1 )"
 r=$(api authenticated "$ADA" "select public.help_solution_propose(null, '', '', null, null, null)"); ok "empty texts → text_required" "$( [ "$r" = text_required ] && echo 1 )"
 r=$(api authenticated "$ADA" "select public.help_solution_propose(null, 'a', 'b', null, 'LATER', null)"); ok "unknown mode → mode_invalid" "$( [ "$r" = mode_invalid ] && echo 1 )"
 r=$(api anon "" "select public.help_solution_propose(null, 'a', 'b', null, null, null)"); ok "anon cannot save solutions" "$(denied "$r")"
