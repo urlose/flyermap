@@ -266,3 +266,5 @@ Object.assign(T.en, { colRoutes:'Colleagues\' routes', colRouteOf:'Route of {n} 
 Object.assign(T.en, { rmapErr:'The route map could not be opened.' });
 Object.assign(T.en, { adminErr:'Display error – please send a screenshot to Asad' });
 Object.assign(T.en, { rvMore:'More', rvLess:'Less' });
+Object.assign(T.en, { adjTitle:'Working time corrections', adjBy:'{n} · {t}', adjAdd:'Correct working time', adjNow:'now {h} h', adjPlus:'Add', adjMinus:'Subtract', adjHours:'Hours', adjMins:'Minutes', adjReason:'Reason (required)', adjReasonPh:'e.g. GPS failed, worked until 18:00 according to the team lead', adjNeedTime:'Please enter hours or minutes.', adjNeedReason:'Please enter a reason.', adjBelowZero:'Cannot subtract that much – the working time would be below 0.' });
+Object.assign(T.en, { adjBadge:'corrected {m}' });
