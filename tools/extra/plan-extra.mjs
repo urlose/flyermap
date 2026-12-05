@@ -26,7 +26,9 @@ const near = q => { const cy = Math.floor(q[0] / cell), cx = Math.floor(q[1] / c
   for(let dy = -1; dy <= 1; dy++) for(let dx = -1; dx <= 1; dx++){ const l = grid.get((cy + dy) + ':' + (cx + dx)); if(l && l.some(p => seg(p, q) <= 15)) return true; } return false; };
 const covered = new Set();
 G.edges.forEach((e, i) => { const d = Planner.densifyPath(e.coords, 8); const n = d.filter(near).length; if(n >= d.length * 0.6) covered.add(i); });
-const order = outwardStreetOrder(G, START).streets.map(q => q.i).filter(i => !covered.has(i));
+// only streets worth walking (at least one mailbox per 40 m) – the leftovers near the start are mostly empty paths the first plan skipped
+const worth = i => (G.edges[i].mb || 0) * 40 >= G.edges[i].len;
+const order = outwardStreetOrder(G, START).streets.map(q => q.i).filter(i => !covered.has(i) && worth(i));
 console.log('edges', G.edges.length, 'covered', covered.size, 'candidates', order.length);
 const opt = { days:1, hoursPerDay:REQ.teamMinutes * 3, walkTree:Planner.walkingTreeCache(), compact:true };
 const route = ids => Planner.planFlyers(G, START, Infinity, REQ.n, { ...opt, selectedEdgeIds:ids }).routes;
