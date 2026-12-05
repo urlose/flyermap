@@ -28,15 +28,21 @@ const covered = new Set();
 G.edges.forEach((e, i) => { const d = Planner.densifyPath(e.coords, 8); const n = d.filter(near).length; if(n >= d.length * 0.6) covered.add(i); });
 // only streets worth walking (at least one mailbox per 40 m) – the leftovers near the start are mostly empty paths the first plan skipped
 const worth = i => (G.edges[i].mb || 0) * 40 >= G.edges[i].len;
-const order = outwardStreetOrder(G, START).streets.map(q => q.i).filter(i => !covered.has(i) && worth(i));
-console.log('edges', G.edges.length, 'covered', covered.size, 'candidates', order.length);
-const opt = { days:1, hoursPerDay:REQ.teamMinutes * 3, walkTree:Planner.walkingTreeCache(), compact:true };
-const route = ids => Planner.planFlyers(G, START, Infinity, REQ.n, { ...opt, selectedEdgeIds:ids }).routes;
-const tot = rs => rs.reduce((a, x) => a + x.minutes, 0);
-let lo = 1, hi = Math.min(order.length, 1500), best = null;
-while(lo <= hi){ const k = (lo + hi) >> 1, rs = route(order.slice(0, k)); if(tot(rs) <= REQ.teamMinutes){ best = { k, rs }; lo = k + 1; } else hi = k - 1; }
-if(!best) throw new Error('nothing fits');
-const out = best.rs.map(x => ({ path:x.path, boxes:x.boxes, steps:x.steps, minutes:Math.round(x.minutes), mailboxes:Math.round(x.mailboxes), length_m:Math.round(x.length_m), street_m:Math.round(x.street_m || 0) }));
-console.log('streets', best.k, 'routes', out.map(x => [x.minutes, x.mailboxes, x.length_m, x.path.length]));
+// each person goes on from where the own route ends (no walk back through the done area): one route per person, the team minutes split evenly
+const taken = new Set(), out = [];
+for(const p of plans){
+  const end = [...p.path].reverse().find(q => q[2] !== 1) || START, from = [end[0], end[1]];
+  const order = outwardStreetOrder(G, from).streets.map(q => q.i).filter(i => !covered.has(i) && !taken.has(i) && worth(i));
+  const opt = { days:1, hoursPerDay:REQ.teamMinutes * 3, walkTree:Planner.walkingTreeCache(), compact:true };
+  const plan1 = ids => Planner.planFlyers(G, from, Infinity, 1, { ...opt, selectedEdgeIds:ids }).routes;
+  const cap = REQ.teamMinutes / plans.length;
+  let lo = 1, hi = Math.min(order.length, 800), best = null;
+  while(lo <= hi){ const k = (lo + hi) >> 1, rs = plan1(order.slice(0, k)); const m = rs.reduce((a, x) => a + x.minutes, 0); if(m <= cap){ best = { k, rs }; lo = k + 1; } else hi = k - 1; }
+  if(!best) throw new Error('nothing fits for ' + p.idx);
+  order.slice(0, best.k).forEach(i => taken.add(i));
+  const x = best.rs[0];
+  out.push({ plan_id:p.id, idx:p.idx, from, path:x.path, boxes:x.boxes, steps:x.steps, minutes:Math.round(x.minutes), mailboxes:Math.round(x.mailboxes), length_m:Math.round(x.length_m), street_m:Math.round(x.street_m || 0), streets:best.k });
+  console.log('route', p.idx, 'streets', best.k, 'min', Math.round(x.minutes), 'mb', Math.round(x.mailboxes), 'm', Math.round(x.length_m), 'pts', x.path.length);
+}
 mkdirSync(new URL('./out/', import.meta.url), { recursive:true });
-writeFileSync(new URL('./out/extra.json', import.meta.url), JSON.stringify({ req:{ ...REQ, key:undefined }, at:new Date().toISOString(), streets:best.k, routes:out }));
+writeFileSync(new URL('./out/extra.json', import.meta.url), JSON.stringify({ req:{ ...REQ, key:undefined }, at:new Date().toISOString(), routes:out }));
