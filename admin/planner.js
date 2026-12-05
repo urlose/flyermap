@@ -687,7 +687,7 @@
   /* ---------- progress: which parts of a planned path are already walked ---------- */
   const COLORS = ['#2563EB','#C2185B','#D97706','#7C3AED','#059669','#0891B2','#DC2626','#4D7C0F','#DB2777','#EA580C'];
   // a path in pieces between jumps (a far place of the order reached by bus / train) – for drawing
-  function pathRuns(path){ const out = []; let cur = []; for(const q of path || []){ if(q[2] === 1 && cur.length){ out.push(cur); cur = []; } cur.push(q); } if(cur.length) out.push(cur); return out; }
+  function pathRuns(path){ const out = []; let cur = []; for(const q of path || []){ if(q[2] === 1 && cur.length){ out.push(cur); cur = []; } cur.push([q[0], q[1]]); } if(cur.length) out.push(cur); return out; }   // [lat, lng] only: a point [lat, lng, 1, 'r'] (replacement street) is no LatLng for the map
   function densifyPath(path, step){
     const out = [];
     for(let i = 0; i < path.length; i++){
