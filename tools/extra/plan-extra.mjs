@@ -36,7 +36,12 @@ const G2 = svc._graph();
 const extra = [...new Set(big.routes.flatMap(x => x.part))].filter(i => { const e = G2.edges[i], d = Planner.densifyPath(e.coords, 8); return d.filter(near).length < d.length * 0.6; });
 console.log('big plan', big.routes.map(x => Math.round(x.minutes)), 'extra streets', extra.length);
 const opt = { days:1, hoursPerDay:REQ.teamMinutes * 3, walkTree:Planner.walkingTreeCache(), compact:true };
-const rs = Planner.planFlyers(G2, START, Infinity, REQ.n, { ...opt, selectedEdgeIds:extra }).routes;
+// nearest first (walking from the start), as many as fit into the extra team minutes
+const ord = outwardStreetOrder(G2, START).streets.map(q => q.i), ex = new Set(extra), list = ord.filter(i => ex.has(i)).concat(extra.filter(i => !ord.includes(i)));
+const plan2 = ids => Planner.planFlyers(G2, START, Infinity, REQ.n, { ...opt, selectedEdgeIds:ids }).routes;
+let lo = 1, hi = list.length, rs = null;
+while(lo <= hi){ const k = (lo + hi) >> 1, x = plan2(list.slice(0, k)); if(x.reduce((a, y) => a + y.minutes, 0) <= REQ.teamMinutes){ rs = x; lo = k + 1; } else hi = k - 1; }
+console.log('fits', lo - 1, 'of', list.length);
 const out = rs.map((x, k) => ({ path:x.path, boxes:x.boxes, steps:x.steps, minutes:Math.round(x.minutes), mailboxes:Math.round(x.mailboxes), length_m:Math.round(x.length_m), street_m:Math.round(x.street_m || 0) }));
 out.forEach((x, k) => console.log('route', k, 'min', x.minutes, 'mb', x.mailboxes, 'm', x.length_m, 'pts', x.path.length, 'end', JSON.stringify(x.path[x.path.length - 1])));
 console.log('plan ends', plans.map(p => JSON.stringify([...p.path].reverse().find(q => q[2] !== 1))));
