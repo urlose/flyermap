@@ -30,14 +30,15 @@ const run = async (flyers, n, sides, extra) => (await createPlanService(null).pl
 const sides4 = () => [side(B, 'Bstadt'), side(C, 'Cdorf'), side(D, 'Ddorf')];
 const placesOf = p => new Set(p.routes.flatMap(r => r.parts.map(x => x.place)));
 
-{ const p = await run(10000, 2, sides4(), { budget:{ hours:32 } }), b = p.budget;
-  ok('1 two workers, four towns, 32 h in total: two routes, together ≤ 32 h', p.routes.length === 2 && b.work_minutes <= 32 * 60 * 1.05, `${hrs(b.work_minutes)} h, ${p.routes.length} routes`);
-  ok('1 about 16 h each (not 32 h each)', p.per_worker.every(m => Math.abs(m - 16 * 60) < 16 * 60 * 0.12), p.per_worker.map(hrs).join(' / ') + ' h');
+// 05.12.2026: 2 s per mailbox (was 5 s) – the 10 000 flyers of these towns now take ≈ 24 h, so 22 h keeps time as the limit
+{ const p = await run(10000, 2, sides4(), { budget:{ hours:22 } }), b = p.budget;
+  ok('1 two workers, four towns, 22 h in total: two routes, together ≤ 22 h', p.routes.length === 2 && b.work_minutes <= 22 * 60 * 1.05, `${hrs(b.work_minutes)} h, ${p.routes.length} routes`);
+  ok('1 about 11 h each (not 22 h each)', p.per_worker.every(m => Math.abs(m - 11 * 60) < 11 * 60 * 0.12), p.per_worker.map(hrs).join(' / ') + ' h');
   ok('1 every selected town is planned on its own (own part, own mailboxes)', ['Hauptstadt', 'Bstadt', 'Cdorf', 'Ddorf'].every(n => placesOf(p).has(n)) && p.split.every(x => x.flyers > 0), [...placesOf(p)].join(','));
   ok('1 the parts of a town carry their own mailboxes; they add up to the plan', Math.abs(p.routes.flatMap(r => r.parts).reduce((a, x) => a + x.mailboxes, 0) - p.mailboxes) <= 6, p.mailboxes + ' mailboxes');
   ok('1 no empty route is created to reach a number', p.routes.every(r => r.mailboxes > 0 && r.path.length > 1)); }
-{ const base = await run(10000, 2, sides4()), baseH = base.per_worker.reduce((a, b) => a + b, 0) / 60, p = await run(10000, 2, sides4(), { budget:{ hours:32 } });
-  ok('2 the 10 000 flyers need more than 32 h in the old plan, the budget plan stays within 32 h', baseH > 32 && p.budget.work_minutes / 60 <= 33.6, `old ${baseH.toFixed(1)} h, budget ${hrs(p.budget.work_minutes)} h for ${p.mailboxes} flyers`);
+{ const base = await run(10000, 2, sides4()), baseH = base.per_worker.reduce((a, b) => a + b, 0) / 60, p = await run(10000, 2, sides4(), { budget:{ hours:22 } });
+  ok('2 the 10 000 flyers need more than 22 h in the old plan, the budget plan stays within 22 h', baseH > 22 && p.budget.work_minutes / 60 <= 23.1, `old ${baseH.toFixed(1)} h, budget ${hrs(p.budget.work_minutes)} h for ${p.mailboxes} flyers`);
   ok('2 it is not the old plan cut proportionally: other streets/shares (towns keep their own parts, planned < 10 000)', p.mailboxes < 10000 && p.mailboxes > base.mailboxes * 0.9); }
 // tolerance: 32 h is the target, up to +5 % (33,6 h) is accepted and reported; 0 % is strict; the best plan within the tolerance is kept
 { const strict = await run(10000, 2, sides4(), { budget:{ hours:32, tolerance:0 } }), def = await run(10000, 2, sides4(), { budget:{ hours:32 } }), wide = await run(10000, 2, sides4(), { budget:{ hours:32, tolerance:0.1 } });

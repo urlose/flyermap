@@ -37,7 +37,7 @@
         const WALK_KMH = 3.2;
         const TRANSIT_W = 3;
         const DIST_MB = 8;
-        const BOX_SEC = 5;
+        const BOX_SEC = 2;
         let PACE_M30 = 0;
         function setPace(m30) {
           PACE_M30 = m30 > 0 ? +m30 : 0;

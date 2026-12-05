@@ -97,7 +97,7 @@ try {
   assert.equal(team.per_worker.reduce((s,m)=>s+m,0),team.budget.actual_minutes);
   Planner.setPace(2500);
   assert.equal(Planner.routeMinutes(2500,0),30,'2500 m takes 30 minutes');
-  assert.equal(Planner.routeMinutes(2500,120),40,'Mailbox handling is additional');
+  assert.equal(Planner.routeMinutes(2500,120),34,'Mailbox handling is additional (2 s per mailbox)');
 
   // Zensus allows 110 m snapping. Exercise every position relative to the grid.
   for(let shift=0;shift<160;shift+=10){

@@ -20,7 +20,7 @@
   // compact work area: every mailbox costs this many extra metres per km of walking distance from the start, so nearby
   // villages come before richer ones far away (otherwise the plan sends people kilometres out for a slightly denser street)
   const DIST_MB = 8;
-  const BOX_SEC = 5;               // handling time per mailbox (seconds)
+  const BOX_SEC = 2;               // handling time per mailbox (seconds; 5 → 2 on 05.12.2026, Asad)
   // pace of the order: metres per 30 minutes (the order's quota) gives the walking time; the time per mailbox comes on top.
   // Without a quota (setPace not called) the default walking speed is used.
   let PACE_M30 = 0;
