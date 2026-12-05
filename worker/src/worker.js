@@ -280,13 +280,15 @@ async function startHereOrAsk(task, plan, prev){
   // helping a colleague (02.12.2026): close to an open place of a colleague's route in the same order is fine too
   if(here && !task._zone){ try{ const cols = await loadColleagues(W.token, task.id); const cn = cols.length ? nearestColleagueOpen(cols, prev && prev.length ? [prev] : [], here.lat, here.lng) : null;
     if(cn && cn.d - slack <= START_RADIUS) return { ok:true }; }catch{} }
-  // allowed by the admin for this worker: start anywhere (the day = the open part nearest to here)
-  if(W.me && W.me.start_anywhere) return { ok:true, day:near && near.d < 3000 ? near.day : undefined };
+  // allowed by the admin for this worker: start anywhere (the day = the open part nearest to here) – only the distance
+  // check is skipped, never the GPS: without a position nothing would be recorded (05.12.2026, Löhne)
+  if(here && W.me && W.me.start_anywhere) return { ok:true, day:near && near.d < 3000 ? near.day : undefined };
   if(d != null && d - slack <= START_RADIUS) return { ok:true };
   return new Promise(resolve => {
-    const m2 = modal(`<h2>${esc(t('notAtStart'))}</h2>
-      <p>${esc(d == null ? t('startNoGps') : t('startTooFar2', { d:fmtDist(d), r:START_RADIUS + ' ' + t('m') }))}</p>
-      <a class="btn primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${task.start_lat},${task.start_lng}&travelmode=walking">${esc(t('toStart'))}</a>
+    const noGps = d == null;   // no position: say so (not "not at the start point") and how to switch the location on
+    const m2 = modal(`<h2>${esc(t(noGps ? 'locDenied' : 'notAtStart'))}</h2>
+      <p>${esc(noGps ? t('startNoGps') : t('startTooFar2', { d:fmtDist(d), r:START_RADIUS + ' ' + t('m') }))}</p>
+      ${noGps ? `<p class="muted small">${esc(t('locDeniedText'))}</p>` : `<a class="btn primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${task.start_lat},${task.start_lng}&travelmode=walking">${esc(t('toStart'))}</a>`}
       <button class="btn ghost" data-again>${esc(t('checkAgain'))}</button>
       ${tester ? `<button class="btn ghost" data-force>${esc(t('startAnyway'))}</button>` : ''}
       <button class="btn ghost" data-n>${esc(t('cancel'))}</button>`);
