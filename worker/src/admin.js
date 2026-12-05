@@ -616,6 +616,10 @@ const drawSkips = (g, plans, reload) => (plans || []).forEach(p => workerSkips(p
   if(!x || !x.pts || x.pts.length < 2) return;
   const ln = L.polyline(x.pts, x.rep ? { color:'#F97316', weight:7, opacity:x.ok ? .45 : .9, dashArray:'10 6', lineCap:'round' } : { color:'#6B7280', weight:7, opacity:.85, dashArray:'3 9', lineCap:'round' }).addTo(g);
   if(!x.rep || !reload){ ln.bindTooltip(skipTip(x)); return; }
+  ln._skipRep = true;
+  // the info card on top (phone) must not hide the buttons: the map moves the popup below it
+  ln.on('popupopen', e => { const card = document.getElementById('rvCard'), r = card && card.getBoundingClientRect(), mr = g._map && g._map.getContainer().getBoundingClientRect();
+    if(r && mr && r.height){ e.popup.options.autoPanPaddingTopLeft = L.point(10, Math.max(10, r.bottom - mr.top + 10)); if(e.popup._adjustPan) e.popup._adjustPan(); } });
   ln.bindPopup(`<b>${esc(skipTip(x))}</b><div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${x.ok ? '' : `<button class="btn primary small" data-rok>${esc(t('repAccept'))}</button>`}<button class="btn ghost small" data-rback>${esc(t('repBack'))}</button></div><div class="err" data-rerr></div>`, { className:'cp-pop', maxWidth:240 });
   ln.on('popupopen', e => {
     const el = e.popup.getElement(), err = el.querySelector('[data-rerr]'), key = skipKey(x);
@@ -967,8 +971,13 @@ async function viewTaskMap(id, back, keep){
   m = openMapView(opts);
   // opened for one place (a help request, a reported piece): a pin there, the map centred on it (05.12.2026)
   if(keep && keep.mark){ const mk = keep.mark;
-    L.marker(mk.at, { zIndexOffset:3000, keyboard:false, icon:L.divIcon({ className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div class="place-mark"><i></i></div>' }) })
-      .addTo(m).bindTooltip(mk.label || '', { permanent:!!mk.label, direction:'top', offset:[0, -14] }); }
+    // the pin only shows the place: taps go through to the reported piece under it
+    const pin = L.marker(mk.at, { zIndexOffset:3000, keyboard:false, interactive:false, icon:L.divIcon({ className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div class="place-mark"><i></i></div>' }) }).addTo(m);
+    if(mk.label) pin.bindTooltip(mk.label, { permanent:true, direction:'top', offset:[0, -14], interactive:false });
+    // a reported piece right there: its "Bestätigen / Zurück in die Route" opens at once (05.12.2026)
+    setTimeout(() => { let best = null, bd = 80;
+      m.eachLayer(l => { if(!l._skipRep || !l.getLatLngs) return; for(const q of l.getLatLngs()){ const d = hav(mk.at[0], mk.at[1], q.lat, q.lng); if(d < bd){ bd = d; best = l; } } });
+      if(best){ if(pin.closeTooltip) pin.closeTooltip(); best.openPopup(L.latLng(mk.at[0], mk.at[1])); } }, 400); }
   // after openMapView (it clears the timers of the previous screen)
   every(20000, async () => {
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
