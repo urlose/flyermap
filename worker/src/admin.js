@@ -964,6 +964,10 @@ async function viewTaskMap(id, back, keep){
     back,
   };
   m = openMapView(opts);
+  // opened for one place (a help request, a reported piece): a pin there, the map centred on it (05.12.2026)
+  if(keep && keep.mark){ const mk = keep.mark;
+    L.marker(mk.at, { zIndexOffset:3000, keyboard:false, icon:L.divIcon({ className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div class="place-mark"><i></i></div>' }) })
+      .addTo(m).bindTooltip(mk.label || '', { permanent:!!mk.label, direction:'top', offset:[0, -14] }); }
   // after openMapView (it clears the timers of the previous screen)
   every(20000, async () => {
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
@@ -1038,7 +1042,7 @@ async function viewHelpInbox(showDone){
   reps.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   const tTitle = tid => { const tk = A.tasks.find(x => x.id === tid); return tk ? tk.title : ''; };
   const decide = reps.length || lates.length ? `<h2 class="sec" style="margin-top:4px">${esc(t('inbDecide'))}</h2><div class="list-card">
-      ${reps.map(x => `<div class="lc-row static inb-row"><span class="rep-dot" aria-hidden="true"></span><span class="grow"><b>${esc(t('rvReported'))}${x.why ? ' · ' + esc(rs(x.why)) : ''}</b><small class="muted">${esc([tTitle(x.p.task_id), t('planRoute', { n:x.p.idx + 1 }), x.by, x.at ? when(x.at) : ''].filter(Boolean).join(' · '))}</small></span><button class="btn ghost small" data-rmap="${x.p.task_id}">${ICONS.route}${esc(t('repDecide'))}</button></div>`).join('')}
+      ${reps.map(x => `<div class="lc-row static inb-row"><span class="rep-dot" aria-hidden="true"></span><span class="grow"><b>${esc(t('rvReported'))}${x.why ? ' · ' + esc(rs(x.why)) : ''}</b><small class="muted">${esc([tTitle(x.p.task_id), t('planRoute', { n:x.p.idx + 1 }), x.by, x.at ? when(x.at) : ''].filter(Boolean).join(' · '))}</small></span><button class="btn ghost small" data-rmap="${x.p.task_id}"${x.pts && x.pts[0] ? ` data-at="${x.pts[Math.floor(x.pts.length / 2)].slice(0, 2).join(',')}"` : ''}>${ICONS.route}${esc(t('repDecide'))}</button></div>`).join('')}
       ${lates.map(p => `<div class="lc-row static inb-row"><span class="rep-dot" aria-hidden="true"></span><span class="grow"><b>${esc(t('lateBadge'))}</b><small class="muted">${esc([tTitle(p.task_id), t('planRoute', { n:p.idx + 1 }), nameOf(p.worker_id)].filter(Boolean).join(' · '))}</small></span><button class="btn ghost small" data-task="${p.task_id}">${ICONS.flag}${esc(t('helpOpenTask'))}</button></div>`).join('')}
     </div>${list.length ? `<h2 class="sec">${esc(t('inbHelp'))}</h2>` : ''}` : '';
   shell('tasks', `${topbar(t('helpInbox'), true)}
@@ -1051,7 +1055,7 @@ async function viewHelpInbox(showDone){
         ${h.amount != null || h.detail ? `<p class="small" style="margin:6px 0 0"><b>${esc(t('helpAmount'))}:</b> ${esc([h.amount != null ? '≈ ' + h.amount : '', h.detail ? t(h.detail === 'short' ? 'helpAmountShort' : 'helpAmountLeft') : ''].filter(Boolean).join(' '))}</p>` : ''}
         ${h.auto_answer && h.auto_answer !== h.answer ? `<p class="help-answer"><b>${esc(t('helpAutoAnswer'))}:</b> ${esc(h.auto_answer)}</p>` : ''}
         ${h.answer ? `<p class="help-answer"><b>${esc(t(h.auto && h.answer === (h.auto_answer || h.answer) ? 'helpAutoAnswer' : 'helpAnswer'))}:</b> ${esc(h.answer)}</p>` : ''}
-        <div class="hi-acts">${tk ? `<button class="btn ghost small" data-task="${tk.id}">${ICONS.flag}${esc(t('helpOpenTask'))}</button>` : ''}${h.lat != null ? `<a class="btn ghost small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${(+h.lat).toFixed(6)}%2C${(+h.lng).toFixed(6)}">${ICONS.pin}${esc(t('helpWhere'))}</a>` : ''}${solOk ? solutionBtnHtml(h, refs.get(h.id)) : ''}</div>
+        <div class="hi-acts">${tk ? `<button class="btn ghost small" data-task="${tk.id}">${ICONS.flag}${esc(t('helpOpenTask'))}</button>` : ''}${h.lat != null ? (tk ? `<button class="btn ghost small" data-hwhere="${h.id}">${ICONS.pin}${esc(t('helpWhere'))}</button>` : `<a class="btn ghost small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${(+h.lat).toFixed(6)}%2C${(+h.lng).toFixed(6)}">${ICONS.pin}${esc(t('helpWhere'))}</a>`) : ''}${solOk ? solutionBtnHtml(h, refs.get(h.id)) : ''}</div>
         ${h.status === 'open' && A.bot ? botDraftHtml(h) : ''}
         ${h.status === 'open' ? `<textarea class="in" rows="2" maxlength="1000" placeholder="${esc(t('helpAnswerPh'))}"></textarea><div class="hi-acts"><button class="btn primary small" data-close="${h.id}">${ICONS.check}${esc(t('helpClose'))}</button></div>` : ''}
       </div>`; }).join('') : decide ? '' : emptyState(t('helpInboxNone'), 'inbox')}
@@ -1063,7 +1067,10 @@ async function viewHelpInbox(showDone){
   bindBack(() => adminTab('tasks'));
   if($('#hiDone')) $('#hiDone').onclick = () => viewHelpInbox(true);
   document.querySelectorAll('[data-task]').forEach(b => b.onclick = () => viewTask(b.dataset.task));
-  document.querySelectorAll('[data-rmap]').forEach(b => b.onclick = () => viewTaskMap(b.dataset.rmap, () => viewHelpInbox(showDone)));
+  document.querySelectorAll('[data-rmap]').forEach(b => b.onclick = () => { const at = b.dataset.at ? b.dataset.at.split(',').map(Number) : null;
+    viewTaskMap(b.dataset.rmap, () => viewHelpInbox(showDone), at ? { center:at, zoom:18, mark:{ at } } : undefined); });
+  document.querySelectorAll('[data-hwhere]').forEach(b => b.onclick = () => { const h = list.find(x => x.id === b.dataset.hwhere); if(!h) return;
+    viewTaskMap(h.task_id, () => viewHelpInbox(showDone), { center:[+h.lat, +h.lng], zoom:18, mark:{ at:[+h.lat, +h.lng], label:rs(h.reason) + ' · ' + (nameOf(h.worker_id) || '') } }); });
   // Claude's draft: take it over into the answer box (the admin still sends it), or have it written again
   document.querySelectorAll('[data-take]').forEach(b => b.onclick = () => { const box = b.closest('.help-item'), h = all.find(x => x.id === b.dataset.take); if(h){ box.querySelector('textarea').value = h.bot_draft || ''; box.querySelector('textarea').focus(); } });
   document.querySelectorAll('[data-redo]').forEach(b => b.onclick = async () => { b.disabled = true; await botDraft(b.dataset.redo, true); viewHelpInbox(showDone); });
@@ -2185,7 +2192,7 @@ async function viewTask(id){
           return `<div class="lc-row static"><span class="swatch" style="background:${esc(p.color || '#2563EB')}"></span><span class="grow"><b>${esc(t('planRoute', { n:p.idx + 1 }))}${w ? ' · ' + esc(w.name) : ''}</b><small class="${late ? 'err' : 'muted'}">${esc(ds.length ? ds.map(fmtDay).join(', ') : p.worker_id ? t('datesOpen') : t('datesNoWorker'))}${late ? ' · ' + esc(t('lateBadge')) : ''}</small></span></div>`; }).join('')}
       </div>
       <h2 class="sec">${esc(t('secReports'))}</h2>
-      <div id="tReports">${reps.length || lateN ? `<div class="list-card">${reps.map(x => `<div class="lc-row static"><span class="rep-dot ${x.ok ? 'ok' : ''}" aria-hidden="true"></span><span class="grow"><b>${esc(t(x.ok ? 'rvRepOk' : 'rvReported'))}</b><small class="muted">${esc([t('planRoute', { n:x.p.idx + 1 }), x.why ? (t('hr_' + x.why) === 'hr_' + x.why ? x.why : t('hr_' + x.why)) : '', x.by, x.at ? fmtDT(x.at) : ''].filter(Boolean).join(' · '))}</small></span></div>`).join('')}
+      <div id="tReports">${reps.length || lateN ? `<div class="list-card">${reps.map(x => `<${x.pts && x.pts.length ? `button type="button" class="lc-row" data-repat="${x.pts[Math.floor(x.pts.length / 2)].slice(0, 2).join(',')}"` : 'div class="lc-row static"'}><span class="rep-dot ${x.ok ? 'ok' : ''}" aria-hidden="true"></span><span class="grow"><b>${esc(t(x.ok ? 'rvRepOk' : 'rvReported'))}</b><small class="muted">${esc([t('planRoute', { n:x.p.idx + 1 }), x.why ? (t('hr_' + x.why) === 'hr_' + x.why ? x.why : t('hr_' + x.why)) : '', x.by, x.at ? fmtDT(x.at) : ''].filter(Boolean).join(' · '))}</small></span>${x.pts && x.pts.length ? ICONS.chevron + '</button>' : '</div>'}`).join('')}
         ${lateN ? `<div class="lc-row static"><span class="rep-dot" aria-hidden="true"></span><span class="grow"><b>${esc(t('lateBadge'))}</b><small class="muted">${esc(t('repLateHint', { n:lateN }))}</small></span></div>` : ''}</div>
         ${repOpen ? `<button class="btn ghost small" id="tRepGo" style="margin-top:8px">${ICONS.route}${esc(t('repDecide'))}</button>` : ''}` : `<p class="muted small">${esc(t('repNone'))}</p>`}<div id="tHelp"></div></div>
       <div class="tool-row" style="margin-top:20px"><button class="btn ghost small" id="tEdit">${ICONS.edit}${esc(t('editTask'))}</button><button class="btn ghost small" id="tDone">${ICONS.check}${esc(tk.status === 'open' ? t('finish') : t('reopen'))}</button></div>
@@ -2342,6 +2349,9 @@ async function viewTask(id){
   $('#tRMap').onclick = e => openRMap(e.currentTarget); if($('#tRepGo')) $('#tRepGo').onclick = e => openRMap(e.currentTarget);
   // the "Meldungen" tile: reported pieces → straight to the route map where they are decided, otherwise to the section
   document.querySelectorAll('[data-rmp]').forEach(b => b.onclick = async () => { b.disabled = true; const e = await restoreRemoved(b.dataset.rmp, JSON.parse(b.dataset.rmk || '[]')); if(e){ b.disabled = false; toast(errText(e)); return; } try{ await loadTasks(); }catch{} viewTask(id); });
+  // a reported piece: the route map opens right there, with a pin
+  document.querySelectorAll('[data-repat]').forEach(b => b.onclick = () => { const at = b.dataset.repat.split(',').map(Number);
+    viewTaskMap(id, () => viewTask(id), { center:at, zoom:18, mark:{ at } }).catch(e => toast(t('rmapErr') + ' (' + (e && e.message) + ')')); });
   $('#tRepCard').onclick = e => { if(repOpen && !lateN) return openRMap(e.currentTarget); const el = $('#tReports'); if(el) el.scrollIntoView({ behavior:'smooth', block:'start' }); };
   $('#tOnMap').onclick = () => showOnMap({ kind:'task', id }); $('#tEdit2').onclick = () => $('#tEdit').click();
   secNav($('#tNav'));
