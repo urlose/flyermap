@@ -28,21 +28,17 @@ const covered = new Set();
 G.edges.forEach((e, i) => { const d = Planner.densifyPath(e.coords, 8); const n = d.filter(near).length; if(n >= d.length * 0.6) covered.add(i); });
 // only streets worth walking (at least one mailbox per 40 m) – the leftovers near the start are mostly empty paths the first plan skipped
 const worth = i => (G.edges[i].mb || 0) * 40 >= G.edges[i].len;
-// each person goes on from where the own route ends (no walk back through the done area): one route per person, the team minutes split evenly
-const taken = new Set(), out = [];
-for(const p of plans){
-  const end = [...p.path].reverse().find(q => q[2] !== 1) || START, from = [end[0], end[1]];
-  const order = outwardStreetOrder(G, from).streets.map(q => q.i).filter(i => !covered.has(i) && !taken.has(i) && worth(i));
-  const opt = { days:1, hoursPerDay:REQ.teamMinutes * 3, walkTree:Planner.walkingTreeCache(), compact:true };
-  const plan1 = ids => Planner.planFlyers(G, from, Infinity, 1, { ...opt, selectedEdgeIds:ids }).routes;
-  const cap = REQ.teamMinutes / plans.length;
-  let lo = 1, hi = Math.min(order.length, 800), best = null;
-  while(lo <= hi){ const k = (lo + hi) >> 1, rs = plan1(order.slice(0, k)); const m = rs.reduce((a, x) => a + x.minutes, 0); if(m <= cap){ best = { k, rs }; lo = k + 1; } else hi = k - 1; }
-  if(!best) throw new Error('nothing fits for ' + p.idx);
-  order.slice(0, best.k).forEach(i => taken.add(i));
-  const x = best.rs[0];
-  out.push({ plan_id:p.id, idx:p.idx, from, path:x.path, boxes:x.boxes, steps:x.steps, minutes:Math.round(x.minutes), mailboxes:Math.round(x.mailboxes), length_m:Math.round(x.length_m), street_m:Math.round(x.street_m || 0), streets:best.k });
-  console.log('route', p.idx, 'streets', best.k, 'min', Math.round(x.minutes), 'mb', Math.round(x.mailboxes), 'm', Math.round(x.length_m), 'pts', x.path.length);
-}
+// what the order's own planner would add with 3,5 h more: the near-first plan for (old team hours + extra), minus the streets already in a route
+const H0 = REQ.oldTeamMinutes / 60, H1 = H0 + REQ.teamMinutes / 60;
+const big = (await svc.plan({ start:START, flyers:0, n:REQ.n, days:2, hours:8, quota:REQ.quota, travel:'zones', split:'even', exact:true, mainName:REQ.mainName,
+  budget:{ on:true, strategy:'near-first', mode:'walk', hours:H1, tolerance:0, maxFlyers:40000 } }, () => {}, () => false)).plan;
+const G2 = svc._graph();
+const extra = [...new Set(big.routes.flatMap(x => x.part))].filter(i => { const e = G2.edges[i], d = Planner.densifyPath(e.coords, 8); return d.filter(near).length < d.length * 0.6; });
+console.log('big plan', big.routes.map(x => Math.round(x.minutes)), 'extra streets', extra.length);
+const opt = { days:1, hoursPerDay:REQ.teamMinutes * 3, walkTree:Planner.walkingTreeCache(), compact:true };
+const rs = Planner.planFlyers(G2, START, Infinity, REQ.n, { ...opt, selectedEdgeIds:extra }).routes;
+const out = rs.map((x, k) => ({ path:x.path, boxes:x.boxes, steps:x.steps, minutes:Math.round(x.minutes), mailboxes:Math.round(x.mailboxes), length_m:Math.round(x.length_m), street_m:Math.round(x.street_m || 0) }));
+out.forEach((x, k) => console.log('route', k, 'min', x.minutes, 'mb', x.mailboxes, 'm', x.length_m, 'pts', x.path.length, 'end', JSON.stringify(x.path[x.path.length - 1])));
+console.log('plan ends', plans.map(p => JSON.stringify([...p.path].reverse().find(q => q[2] !== 1))));
 mkdirSync(new URL('./out/', import.meta.url), { recursive:true });
 writeFileSync(new URL('./out/extra.json', import.meta.url), JSON.stringify({ req:{ ...REQ, key:undefined }, at:new Date().toISOString(), routes:out }));
