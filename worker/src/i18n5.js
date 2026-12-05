@@ -364,3 +364,5 @@ Object.assign(T.ru, { colRoutes:'Маршруты коллег', colRouteOf:'М�
 // the route map could not be opened (05.12.2026)
 Object.assign(T.de, { rmapErr:'Die Routenkarte konnte nicht geöffnet werden.' });
 Object.assign(T.ru, { rmapErr:'Не удалось открыть карту маршрутов.' });
+Object.assign(T.de, { adminErr:'Fehler beim Anzeigen – bitte Screenshot an Asad schicken' });
+Object.assign(T.ru, { adminErr:'Ошибка при показе — пришли скриншот Асаду' });

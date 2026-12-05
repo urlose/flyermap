@@ -110,6 +110,12 @@ const mName = (a, k) => (a && a.name) || t('mustN', { n:k + 1 });
 let engine = null;
 const planEngine = () => engine || (setStampClient(sb), tileStamp(), engine = makePlanEngine(osmCache));
 export const A = { user:null, workers:[], tasks:[], live:[], demo:null, hooks:{}, filter:{ status:'open', from:'', to:'', city:'', district:'' } };
+// a programming error in the admin panel (05.12.2026, Löhne: a screen stayed empty): shown as a message with its text instead of
+// nothing happening, so it can be reported. Network failures are left out (they have their own messages).
+{ let lastErr = 0;
+  const showErr = e => { if(!e || !/^(TypeError|RangeError|ReferenceError|SyntaxError)$/.test(e.name || '') || /fetch|network|load failed/i.test(e.message || '')) return;
+    if(Date.now() - lastErr < 8000) return; lastErr = Date.now(); try{ toast(t('adminErr') + ' (' + e.message + ')'); }catch{} };
+  if(typeof window !== 'undefined'){ window.addEventListener('error', ev => showErr(ev.error)); window.addEventListener('unhandledrejection', ev => showErr(ev.reason)); } }
 
 /* ---------- data ---------- */
 async function loadWorkers(){ const { data, error } = await selectWorkers('id,name,phone,cities,zone_minutes,notes,start_anywhere,last_lat,last_lng,last_seen,nav_lat,nav_lng,nav_at,active_route_id,created_at,company_id'); if(error) throw error; A.workers = data; }
