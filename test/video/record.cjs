@@ -92,7 +92,9 @@ const srv = http.createServer((q, s) => { let p = decodeURIComponent(q.url.split
   await wait(4000);
   // 4 walking: a few positions along the route
   const P = PLAN.path; for(let i = 1; i < Math.min(P.length, 160); i += 2){ await ctx.setGeolocation({ latitude:P[i][0], longitude:P[i][1], accuracy:6 }); await wait(400); }
+  await pg.click('#fcSize').catch(() => {}); await wait(1500);
   await shot('walk', '.nav', { tap:false, wait:2500 });
+  await pg.click('#fcSize').catch(() => {}); await wait(1200);
   await shot('pause', '#pause', { tap:false });
   await shot('stop', '#stop', { tap:false });
   await shot('problem', '#navHelp');
