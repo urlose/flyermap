@@ -43,3 +43,22 @@ begin
 end $function$;
 revoke all on function public.admin_adjust_time(uuid, int, text) from public, anon;
 grant execute on function public.admin_adjust_time(uuid, int, text) to authenticated;
+
+-- later the same day (live migration hours_only_via_correction): hours ONLY through admin_adjust_time.
+-- Trigger routes_hours_guard: adj_s may change only with the flag flyermap.adj_ok = '1' that admin_adjust_time sets for its own
+-- update (also blocks direct SQL); started_at / ended_at / break_s / paused_at / together_s may not be changed by a direct table
+-- update from the app (roles authenticated/anon) – the recording functions (start/pause/resume/end_route, push_points…) run as owner.
+create or replace function public._routes_hours_guard() returns trigger language plpgsql as $$
+begin
+  if new.adj_s is distinct from old.adj_s and coalesce(current_setting('flyermap.adj_ok', true), '') <> '1' then
+    raise exception 'hours_only_via_correction' using hint = 'Arbeitszeit nur über „Arbeitszeit korrigieren“ (admin_adjust_time) ändern';
+  end if;
+  if current_user in ('authenticated', 'anon') and (new.started_at is distinct from old.started_at or new.ended_at is distinct from old.ended_at
+     or new.break_s is distinct from old.break_s or new.paused_at is distinct from old.paused_at or new.together_s is distinct from old.together_s) then
+    raise exception 'hours_only_via_correction' using hint = 'Arbeitszeit nur über „Arbeitszeit korrigieren“ ändern';
+  end if;
+  return new;
+end $$;
+drop trigger if exists routes_hours_guard on public.routes;
+create trigger routes_hours_guard before update on public.routes for each row execute function public._routes_hours_guard();
+-- admin_adjust_time: perform set_config('flyermap.adj_ok', '1', true) before its update of adj_s, reset afterwards.
