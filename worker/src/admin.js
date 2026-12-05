@@ -287,7 +287,9 @@ const filterOn = f => !!(f.from || f.to || f.place);
 // pause of a working day in minutes (also a pause that is running right now)
 const brkMin = r => pauseFull(r.break_s);
 const brkTxt = min => min >= 1 ? ' · ' + t('pauseLbl') + ' ' + fmtHm(min) + ' ' + t('h') : '';
-const dayLine = (r, cls) => `<button class="row-line rbtn ${cls || ''}" data-r="${r.id}" data-w="${r.worker_id}"><div class="rb-main"><b>${esc(new Date(r.started_at).toLocaleDateString(loc(), { weekday:'short', day:'2-digit', month:'2-digit', year:'2-digit' }))} · ${esc(hhmm(r.started_at))}–${esc(r.ended_at ? hhmm(r.ended_at) : t('active'))}</b><small data-place="${r.id}">${esc(placeTxt(r) || '…')}</small></div><span>${esc(fmtDist(r.distance_m || 0))} · ${esc(fmtHm(workMin(r)) + ' ' + t('h') + brkTxt(brkMin(r)))}${r.adj_s ? `<em class="tg-badge">${esc(t('adjBadge', { m:(r.adj_s > 0 ? '+' : '−') + fmtHm(Math.abs(r.adj_s) / 60) }))}</em>` : ''}${r.together_s >= 60 ? `<em class="tg-badge">${esc(t('togetherBadge', { m:Math.round(r.together_s / 60) }))}</em>` : ''}</span></button>`;
+// a correction in minutes as +7 Min. / −1:45 Std. (decimal hours like 0,1 were misread)
+const adjTxt = min => { const m = Math.round(Math.abs(min)); return (min > 0 ? '+' : '−') + (m < 60 ? m + ' ' + t('min') : Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ' ' + t('h')); };
+const dayLine = (r, cls) => `<button class="row-line rbtn ${cls || ''}" data-r="${r.id}" data-w="${r.worker_id}"><div class="rb-main"><b>${esc(new Date(r.started_at).toLocaleDateString(loc(), { weekday:'short', day:'2-digit', month:'2-digit', year:'2-digit' }))} · ${esc(hhmm(r.started_at))}–${esc(r.ended_at ? hhmm(r.ended_at) : t('active'))}</b><small data-place="${r.id}">${esc(placeTxt(r) || '…')}</small></div><span>${esc(fmtDist(r.distance_m || 0))} · ${esc(fmtHm(workMin(r)) + ' ' + t('h') + brkTxt(brkMin(r)))}${r.adj_s ? `<em class="tg-badge">${esc(t('adjBadge', { m:adjTxt(r.adj_s / 60) }))}</em>` : ''}${r.together_s >= 60 ? `<em class="tg-badge">${esc(t('togetherBadge', { m:Math.round(r.together_s / 60) }))}</em>` : ''}</span></button>`;
 const daysSum = list => list.length ? t(list.length === 1 ? 'daysSum1' : 'daysSum', { n:list.length, km:fmtDist(list.reduce((a, r) => a + (r.distance_m || 0), 0)), h:fmtHm(list.reduce((a, r) => a + workMin(r), 0)) }) : '';
 // days without an order (or whose order was deleted): name the place from the first GPS point, once, and keep it
 async function fillPlaces(list, done){
@@ -539,9 +541,9 @@ ${/^\+490000/.test(w.phone || '') && !/^\+4900000000/.test(w.phone || '') ? `<di
     const box = $('#wAdj'); if(!box) return; const canEdit = !isCoord() && !isLead();
     const { data } = await sb.from('time_adjustments').select('*').eq('route_id', r.id).order('created_at');
     if(!$('#wAdj') || curDay !== r) return;
-    const list = data || [], sgn = m => (m > 0 ? '+' : '−') + fmtHm(Math.abs(m));
+    const list = data || [], sgn = m => adjTxt(m);
     box.hidden = !list.length && !canEdit;
-    box.innerHTML = `${list.length ? `<b class="small">${esc(t('adjTitle'))}</b>${list.map(x => `<div class="adj-row"><b class="${x.minutes > 0 ? 'ok-text' : 'err'}">${esc(sgn(x.minutes))} ${esc(t('h'))}</b><span class="grow">${esc(x.reason)}<small class="muted">${esc(t('adjBy', { n:x.by_name || 'Admin', t:fmtDT(x.created_at) }))}</small></span></div>`).join('')}` : ''}
+    box.innerHTML = `${list.length ? `<b class="small">${esc(t('adjTitle'))}</b>${list.map(x => `<div class="adj-row"><b class="${x.minutes > 0 ? 'ok-text' : 'err'}">${esc(sgn(x.minutes))}</b><span class="grow">${esc(x.reason)}<small class="muted">${esc(t('adjBy', { n:x.by_name || 'Admin', t:fmtDT(x.created_at) }))}</small></span></div>`).join('')}` : ''}
       ${canEdit ? `<button class="btn ghost small" id="wAdjAdd">${ICONS.edit}${esc(t('adjAdd'))}</button>` : ''}`;
     const add = $('#wAdjAdd'); if(!add) return;
     add.onclick = () => {
