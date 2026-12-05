@@ -287,7 +287,7 @@ const filterOn = f => !!(f.from || f.to || f.place);
 // pause of a working day in minutes (also a pause that is running right now)
 const brkMin = r => pauseFull(r.break_s);
 const brkTxt = min => min >= 1 ? ' · ' + t('pauseLbl') + ' ' + fmtHm(min) + ' ' + t('h') : '';
-const dayLine = (r, cls) => `<button class="row-line rbtn ${cls || ''}" data-r="${r.id}" data-w="${r.worker_id}"><div class="rb-main"><b>${esc(new Date(r.started_at).toLocaleDateString(loc(), { weekday:'short', day:'2-digit', month:'2-digit', year:'2-digit' }))} · ${esc(hhmm(r.started_at))}–${esc(r.ended_at ? hhmm(r.ended_at) : t('active'))}</b><small data-place="${r.id}">${esc(placeTxt(r) || '…')}</small></div><span>${esc(fmtDist(r.distance_m || 0))} · ${esc(fmtHm(workMin(r)) + ' ' + t('h') + brkTxt(brkMin(r)))}${r.together_s >= 60 ? `<em class="tg-badge">${esc(t('togetherBadge', { m:Math.round(r.together_s / 60) }))}</em>` : ''}</span></button>`;
+const dayLine = (r, cls) => `<button class="row-line rbtn ${cls || ''}" data-r="${r.id}" data-w="${r.worker_id}"><div class="rb-main"><b>${esc(new Date(r.started_at).toLocaleDateString(loc(), { weekday:'short', day:'2-digit', month:'2-digit', year:'2-digit' }))} · ${esc(hhmm(r.started_at))}–${esc(r.ended_at ? hhmm(r.ended_at) : t('active'))}</b><small data-place="${r.id}">${esc(placeTxt(r) || '…')}</small></div><span>${esc(fmtDist(r.distance_m || 0))} · ${esc(fmtHm(workMin(r)) + ' ' + t('h') + brkTxt(brkMin(r)))}${r.adj_s ? `<em class="tg-badge">${esc(t('adjBadge', { m:(r.adj_s > 0 ? '+' : '−') + fmtHm(Math.abs(r.adj_s) / 60) }))}</em>` : ''}${r.together_s >= 60 ? `<em class="tg-badge">${esc(t('togetherBadge', { m:Math.round(r.together_s / 60) }))}</em>` : ''}</span></button>`;
 const daysSum = list => list.length ? t(list.length === 1 ? 'daysSum1' : 'daysSum', { n:list.length, km:fmtDist(list.reduce((a, r) => a + (r.distance_m || 0), 0)), h:fmtHm(list.reduce((a, r) => a + workMin(r), 0)) }) : '';
 // days without an order (or whose order was deleted): name the place from the first GPS point, once, and keep it
 async function fillPlaces(list, done){
@@ -489,6 +489,7 @@ async function viewWorker(id, back, focusId){
       <div id="wDaysSum" class="muted small" style="margin:0 0 2px"></div>
       <div id="wMap" class="wmap"></div>
       <div class="rinfo-row"><div id="wRouteInfo" class="muted small"></div><button class="btn ghost small" id="wBig" hidden>${ICONS.expand}${esc(t('rvBig'))}</button></div>
+      <div id="wAdj" class="adj-box" hidden></div>
       <div id="wDays"></div>
       <h2 class="sec">${esc(t('settings'))}</h2>
       <div class="card set-card">
@@ -530,7 +531,37 @@ ${/^\+490000/.test(w.phone || '') && !/^\+4900000000/.test(w.phone || '') ? `<di
       }
     }catch{}
     $('#wRouteInfo').textContent = [fmtDT(r.started_at), placeTxt(r), fmtDist(r.distance_m || 0), r.track_deleted_at ? t('trackDeleted') : ''].filter(Boolean).join(' · ');
+    adjBox(r);
     try{ if(b.isValid()) wm.fitBounds(b, { paddingTopLeft:[30, 70], paddingBottomRight:[30, 30], maxZoom:17, animate:false }); }catch{}
+  };
+  // corrections of the working time of the chosen day: who, when, how much, why (05.12.2026); full admins can add one
+  const adjBox = async r => {
+    const box = $('#wAdj'); if(!box) return; const canEdit = !isCoord() && !isLead();
+    const { data } = await sb.from('time_adjustments').select('*').eq('route_id', r.id).order('created_at');
+    if(!$('#wAdj') || curDay !== r) return;
+    const list = data || [], sgn = m => (m > 0 ? '+' : '−') + fmtHm(Math.abs(m));
+    box.hidden = !list.length && !canEdit;
+    box.innerHTML = `${list.length ? `<b class="small">${esc(t('adjTitle'))}</b>${list.map(x => `<div class="adj-row"><b class="${x.minutes > 0 ? 'ok-text' : 'err'}">${esc(sgn(x.minutes))} ${esc(t('h'))}</b><span class="grow">${esc(x.reason)}<small class="muted">${esc(t('adjBy', { n:x.by_name || 'Admin', t:fmtDT(x.created_at) }))}</small></span></div>`).join('')}` : ''}
+      ${canEdit ? `<button class="btn ghost small" id="wAdjAdd">${ICONS.edit}${esc(t('adjAdd'))}</button>` : ''}`;
+    const add = $('#wAdjAdd'); if(!add) return;
+    add.onclick = () => {
+      const mo = modal(`<h2>${esc(t('adjAdd'))}</h2><p class="muted small">${esc(fmtDT(r.started_at))} · ${esc(t('adjNow', { h:fmtHm(workMin(r)) }))}</p>
+        <div class="seg" role="radiogroup" id="adjSg"><button role="radio" aria-checked="true" class="on" data-s="1">${esc(t('adjPlus'))}</button><button role="radio" aria-checked="false" data-s="-1">${esc(t('adjMinus'))}</button></div>
+        <div class="dates" style="margin-top:10px"><label><span>${esc(t('adjHours'))}</span><input class="in" type="number" id="adjH" min="0" max="24" step="1" value="0" inputmode="numeric"></label><label><span>${esc(t('adjMins'))}</span><input class="in" type="number" id="adjM" min="0" max="59" step="5" value="0" inputmode="numeric"></label></div>
+        <label class="f" for="adjR">${esc(t('adjReason'))}</label><textarea class="in" id="adjR" rows="2" maxlength="500" placeholder="${esc(t('adjReasonPh'))}"></textarea>
+        <button class="btn primary" id="adjGo" style="margin-top:12px">${esc(t('save'))}</button><button class="btn ghost" id="adjNo">${esc(t('cancel'))}</button><div class="err" id="adjErr"></div>`);
+      let sign = 1;
+      mo.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { sign = +b.dataset.s; mo.querySelectorAll('[data-s]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); }); });
+      mo.querySelector('#adjNo').onclick = () => mo.remove();
+      mo.querySelector('#adjGo').onclick = async () => {
+        const min = sign * ((parseInt(mo.querySelector('#adjH').value, 10) || 0) * 60 + (parseInt(mo.querySelector('#adjM').value, 10) || 0)), why = mo.querySelector('#adjR').value.trim(), err = mo.querySelector('#adjErr');
+        if(!min){ err.textContent = t('adjNeedTime'); return; } if(why.length < 3){ err.textContent = t('adjNeedReason'); return; }
+        const bt = mo.querySelector('#adjGo'); bt.disabled = true;
+        const { error } = await sb.rpc('admin_adjust_time', { p_route:r.id, p_minutes:min, p_reason:why });
+        if(error){ bt.disabled = false; err.textContent = /below_zero/.test(error.message || '') ? t('adjBelowZero') : errText(error); return; }
+        mo.remove(); toast(t('saved')); viewWorker(id, back, r.id);
+      };
+    };
   };
   // working days: the ones of the filter chosen on the Mitarbeiter page (or all); each line says when and where
   const renderDays = () => {

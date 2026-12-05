@@ -369,3 +369,8 @@ Object.assign(T.ru, { adminErr:'Ошибка при показе — пришл�
 // route map info card on a phone (05.12.2026)
 Object.assign(T.de, { rvMore:'Mehr', rvLess:'Weniger' });
 Object.assign(T.ru, { rvMore:'Подробнее', rvLess:'Свернуть' });
+// corrections of working time (05.12.2026)
+Object.assign(T.de, { adjTitle:'Korrekturen der Arbeitszeit', adjBy:'{n} · {t}', adjAdd:'Arbeitszeit korrigieren', adjNow:'jetzt {h} Std.', adjPlus:'Hinzufügen', adjMinus:'Abziehen', adjHours:'Stunden', adjMins:'Minuten', adjReason:'Grund (Pflicht)', adjReasonPh:'z. B. GPS ausgefallen, hat laut Teamleiter bis 18:00 gearbeitet', adjNeedTime:'Bitte Stunden oder Minuten angeben.', adjNeedReason:'Bitte einen Grund angeben.', adjBelowZero:'So viel kann nicht abgezogen werden – die Arbeitszeit wäre unter 0.' });
+Object.assign(T.ru, { adjTitle:'Исправления рабочего времени', adjBy:'{n} · {t}', adjAdd:'Исправить рабочее время', adjNow:'сейчас {h} ч', adjPlus:'Добавить', adjMinus:'Вычесть', adjHours:'Часы', adjMins:'Минуты', adjReason:'Причина (обязательно)', adjReasonPh:'напр. GPS не работал, по словам бригадира работал до 18:00', adjNeedTime:'Укажите часы или минуты.', adjNeedReason:'Укажите причину.', adjBelowZero:'Столько вычесть нельзя — рабочее время станет меньше 0.' });
+Object.assign(T.de, { adjBadge:'korrigiert {m}' });
+Object.assign(T.ru, { adjBadge:'исправлено {m}' });
