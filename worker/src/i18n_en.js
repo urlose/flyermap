@@ -265,3 +265,4 @@ Object.assign(T.en, { solTitle:'Verified solutions', solSave:'Save as solution',
 Object.assign(T.en, { colRoutes:'Colleagues\' routes', colRouteOf:'Route of {n} · {p} % done – dashed = still open', colleague:'colleague', colNone:'No colleagues\' routes in this order.' });
 Object.assign(T.en, { rmapErr:'The route map could not be opened.' });
 Object.assign(T.en, { adminErr:'Display error – please send a screenshot to Asad' });
+Object.assign(T.en, { rvMore:'More', rvLess:'Less' });
