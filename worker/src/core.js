@@ -56,11 +56,12 @@ export const telLink = p => 'tel:' + String(p || '').replace(/[^0-9+]/g, '');
 /* ---------- search (Photon / OpenStreetMap) ---------- */
 export async function searchPlaces(q, citiesOnly, near){
   const c = near || [51.22, 6.78];
-  let u = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=7&lang=de&lat=${c[0]}&lon=${c[1]}`;
+  // Germany only (05.12.2026: "Hamburg" became Hamburg, New York): box around Germany + country check below
+  let u = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lang=de&lat=${c[0]}&lon=${c[1]}&bbox=5.8,47.2,15.1,55.1`;
   if(citiesOnly) u += '&osm_tag=place:city&osm_tag=place:town&osm_tag=place:village&osm_tag=place:suburb';
   const r = await fetch(u); if(!r.ok) throw new Error('search');
   const j = await r.json();
-  return j.features.map(f => {
+  return j.features.filter(f => !f.properties.countrycode || f.properties.countrycode === 'DE').slice(0, 7).map(f => {
     const p = f.properties, street = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : '';
     const title = p.name || street || p.city || '';
     const sub = [p.name && street ? street : '', p.district || p.locality, p.city && p.city !== title ? p.city : '', !citiesOnly ? '' : p.state].filter(Boolean).join(', ');
