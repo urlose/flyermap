@@ -23,3 +23,7 @@ begin
   update task_plans set skipped = skipped || jsonb_build_array(jsonb_build_object('pts', p_pts, 'at', now(), 'by', w.name, 'why', why, 'rep', true)) where id = pl.id;
   return jsonb_build_object('ok', true, 'added', 0);   -- replacement streets switched off (05.12.2026): p_take / p_path are ignored
 end $function$;
+
+-- 05.12.2026 (later): reported pieces are accepted at once (ok = true, auto = true) – the admin no longer has to decide each one;
+-- "Zurück in die Route" on the route map still puts a piece back. Applied live as migration auto_accept_reported_pieces
+-- (replace_piece adds 'ok', true, 'ok_at', now(), 'auto', true; waiting reports in open orders were accepted the same way).
