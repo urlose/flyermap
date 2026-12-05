@@ -114,7 +114,8 @@ export const A = { user:null, workers:[], tasks:[], live:[], demo:null, hooks:{}
 // nothing happening, so it can be reported. Network failures are left out (they have their own messages).
 { let lastErr = 0;
   const showErr = e => { if(!e || !/^(TypeError|RangeError|ReferenceError|SyntaxError)$/.test(e.name || '') || /fetch|network|load failed/i.test(e.message || '')) return;
-    if(Date.now() - lastErr < 8000) return; lastErr = Date.now(); try{ toast(t('adminErr') + ' (' + e.message + ')'); }catch{} };
+    if(Date.now() - lastErr < 8000) return; lastErr = Date.now(); try{ const at = String(e.stack || '').split('\n').map(l => (l.match(/([\w-]+\.js)(?:\?[^:]*)?:(\d+):(\d+)/) || []).slice(1).join(':')).filter(Boolean).slice(0, 3).join(' ');
+    toast(t('adminErr') + ' (' + e.message + ')' + (at ? ' · ' + at : ''), 12000); console.error(e); }catch{} };
   if(typeof window !== 'undefined'){ window.addEventListener('error', ev => showErr(ev.error)); window.addEventListener('unhandledrejection', ev => showErr(ev.reason)); } }
 
 /* ---------- data ---------- */
