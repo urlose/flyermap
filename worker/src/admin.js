@@ -1808,7 +1808,18 @@ ${d.budget.on && d.budget.strategy === 'near-first' ? '' : `      <label class="
       </div><div class="wz-nav">${d.step > 1 ? `<button class="btn ghost" id="cPrev">${esc(t('back'))}</button>` : ''}
         <button class="btn primary" id="${last ? 'cSave' : 'cNext'}" ${nextOk ? '' : 'disabled'}>${esc(last ? t('saveTask') : t('next'))}</button></div>`);
     restore(saved); $('#cSheetContent').scrollTop = sc;
-    $('#grip').onclick = () => $('#cSheet').classList.toggle('tall');
+    // the grip: tap = taller / back; drag up = taller, drag down = back to normal or folded (05.12.2026)
+    { const g = $('#grip'), sh = $('#cSheet'); let y0 = null, h0 = 0, moved = false;
+      const setMini = on => { if(sh.classList.contains('mini') !== on) $('#cMin').click(); };
+      g.onpointerdown = e => { y0 = e.clientY; h0 = sh.getBoundingClientRect().height; moved = false; sh.classList.add('dragging'); try{ g.setPointerCapture(e.pointerId); }catch{} };
+      g.onpointermove = e => { if(y0 == null) return; const dy = e.clientY - y0; if(Math.abs(dy) > 6) moved = true; if(!moved || sh.classList.contains('mini')) return;
+        const max = sh.parentElement.getBoundingClientRect().height * .88; sh.style.maxHeight = Math.max(120, Math.min(max, h0 - dy)) + 'px'; };
+      const end = e => { if(y0 == null) return; const dy = e.clientY - y0; y0 = null; sh.classList.remove('dragging'); sh.style.maxHeight = '';
+        if(!moved){ if(sh.classList.contains('mini')) setMini(false); else sh.classList.toggle('tall'); return; }
+        if(dy < -40){ if(sh.classList.contains('mini')) setMini(false); else sh.classList.add('tall'); }
+        else if(dy > 40){ if(sh.classList.contains('tall')) sh.classList.remove('tall'); else setMini(true); }
+        setTimeout(() => m.invalidateSize(), 250); };
+      g.onpointerup = end; g.onpointercancel = end; }
     $('#cMin').onclick = () => { const sh = $('#cSheet'), mini = sh.classList.toggle('mini'); $('#cSheetContent').scrollTop = 0; const bt = $('#cMin'); bt.setAttribute('aria-expanded', mini ? 'false' : 'true'); bt.querySelector('span').textContent = t(mini ? 'panelShow' : 'panelHide'); setTimeout(() => m.invalidateSize(), 250); };
     document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => goStep(+b.dataset.step));
     if($('#cPrev')) $('#cPrev').onclick = () => goStep(d.step - 1);
