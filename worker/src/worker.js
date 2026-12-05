@@ -343,6 +343,9 @@ function warnTogether(name){
 }
 async function autoPause(){
   const r = W.route; if(!r || r.paused || r.endedAt || W.sim) return;
+  // only with fresh GPS fixes (05.12.2026): a tab/phone that gets no positions (second open tab, screen off in the browser) does not
+  // know whether the person stands – it paused a walking distributor "from 15:31" while the other tab was recording him walking
+  if(!W.gps || !W.gps.at || Date.now() - W.gps.at > 3 * 60e3) return;
   const since = Math.max(r.stillAt || r.startedAt, r.resumedAt || 0, r.startedAt);
   // 2 minutes before: a warning; "Ich arbeite noch" gives another 10 minutes (a big house with many mailboxes)
   if(Date.now() - since >= STILL_WARN * 60e3 && r.stillWarned !== since){
