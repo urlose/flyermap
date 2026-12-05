@@ -714,7 +714,7 @@ async function viewHelp(planId, back){
     try{
       await sendHelp(rpc, { p_token:W.token, p_plan_id:$('#hpPlan').value || null, p_reason:reason, p_text:text, p_lat:me ? me[0] : null, p_lng:me ? me[1] : null }, extra, reason);
       let rep = null; if(REPLACE_REASONS.includes(reason)){ try{ rep = await replaceAfterReport($('#hpPlan').value || null, reason, me); }catch{ rep = null; } }
-      if(rep && rep.n) toast(t('repOk', { n:rep.n, mb:fmtN(rep.mb) })); else if(rep) toast(t('repNone')); else
+      if(rep && rep.n) toast(t('repOk', { n:rep.n, mb:fmtN(rep.mb) })); else
       toast(t('helpSent')); $('#hpText').value = ''; reason = ''; document.querySelectorAll('.reasons .chip').forEach(x => { x.classList.remove('on'); x.setAttribute('aria-checked', false); }); amt.reset(); mine();
     }catch(e){ $('#hpErr').textContent = errText(e); }
     if($('#hpSend')) $('#hpSend').disabled = false;
@@ -726,6 +726,7 @@ async function viewHelp(planId, back){
 // handled for the guidance, the admin decides later) and the nearest reserve streets with about as many mailboxes are put into
 // today's route, so the flyers are not left over. Needs signal (the report itself does too). → { n, mb } or null (no piece here)
 const REPLACE_REASONS = ['closed', 'nobox', 'private'];
+const REPLACE_ON = false;   // 05.12.2026: switched off (also on the server) – a reported piece is only marked, nothing is added to the route
 async function replaceAfterReport(planId, reason, me){
   const pl = W.route && !W.route.endedAt && W.route.task && W.route.task.plan;
   if(!pl || !me || (planId && planId !== pl.id) || !pl.path || pl.path.length < 2) return null;
@@ -735,7 +736,7 @@ async function replaceAfterReport(planId, reason, me){
   if(!pc) return null;
   const need = piecesBoxes(pl.boxes, pc.pts);
   let res = [], take = [];
-  if(need > 0){ try{ res = await rpc('plan_reserve', { p_token:W.token, p_plan_id:pl.id }) || []; }catch{ res = []; } take = pickReserve(res, pc.pts, need, [me[0], me[1]]); }
+  if(REPLACE_ON && need > 0){ try{ res = await rpc('plan_reserve', { p_token:W.token, p_plan_id:pl.id }) || []; }catch{ res = []; } take = pickReserve(res, pc.pts, need, [me[0], me[1]]); }
   const nd = take.length ? insertDetour(pl, day, take.map(i => res[i].p)) : null;
   const out = await rpc('replace_piece', { p_token:W.token, p_plan_id:pl.id, p_pts:pc.pts, p_reason:reason, p_take:take, p_path:nd ? nd.path : null, p_days:nd ? nd.days : null, p_steps:nd && pl.steps && pl.steps.length ? nd.steps : null });
   (pl.skipped = pl.skipped || []).push({ pts:pc.pts, why:reason, rep:true, by:(W.me && W.me.name) || '' });

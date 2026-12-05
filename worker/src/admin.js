@@ -975,7 +975,7 @@ async function viewTaskMap(id, back, keep){
     const pin = L.marker(mk.at, { zIndexOffset:3000, keyboard:false, interactive:false, icon:L.divIcon({ className:'', iconSize:[30, 30], iconAnchor:[15, 15], html:'<div class="place-mark"><i></i></div>' }) }).addTo(m);
     if(mk.label) pin.bindTooltip(mk.label, { permanent:true, direction:'top', offset:[0, -14], interactive:false });
     // a reported piece right there: its "Bestätigen / Zurück in die Route" opens at once (05.12.2026)
-    setTimeout(() => { let best = null, bd = 80;
+    setTimeout(() => { if(!m._mapPane || !m._loaded) return; let best = null, bd = 80;
       m.eachLayer(l => { if(!l._skipRep || !l.getLatLngs) return; for(const q of l.getLatLngs()){ const d = hav(mk.at[0], mk.at[1], q.lat, q.lng); if(d < bd){ bd = d; best = l; } } });
       if(best){ if(pin.closeTooltip) pin.closeTooltip(); best.openPopup(L.latLng(mk.at[0], mk.at[1])); } }, 400); }
   // after openMapView (it clears the timers of the previous screen)
