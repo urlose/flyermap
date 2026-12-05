@@ -324,9 +324,9 @@ export function reasonBox(title, text, yes, choices){
     m.addEventListener('click', e => { if(e.target === m) res(null); });
   });
 }
-export function toast(text){
+export function toast(text, ms){
   const el = document.createElement('div'); el.className = 'toast'; el.textContent = text; document.body.appendChild(el);
-  setTimeout(() => el.classList.add('show'), 10); setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 2600);
+  setTimeout(() => el.classList.add('show'), 10); setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, ms || 2600);
 }
 
 /* ---------- search field with results ---------- */
