@@ -1,0 +1,22 @@
+# Extra streets for a running order (tools/extra): plan with the app's planner, result to the branch extra-out.
+name: Plan extra streets
+on:
+  push:
+    branches: ['plan/**']
+    paths: ['tools/extra/**', '.github/workflows/plan-extra.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tools/extra/plan-extra.mjs
+      - run: |
+          cd tools/extra/out && git init -q && git checkout -q -b extra-out && git add -A
+          git -c user.name=ci -c user.email=ci@example.com commit -qm "extra ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" extra-out
