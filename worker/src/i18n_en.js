@@ -167,7 +167,7 @@ Object.assign(T.en, { busHint:'By bus / train instead of walking (no mailboxes o
 Object.assign(T.en, { joinTitle:'Create account', joinFirm:'You were invited by {name}. Enter your name and mobile number – your towns follow in your profile.', joinGo:'Create account', inviteTitle:'Invitation link for new workers', inviteHint:'Send this link to new workers (e.g. via WhatsApp). Whoever opens it creates their own account in your firm – no SMS. New link: renew the code under Settings → Firm.', inviteMsg:'Hi! Here you can create your account for the flyer distribution: {link}' });
 T.en.noPhoneYet = 'Phone number not entered yet';
 Object.assign(T.en, { addrMain:'Start address in the main town', mainCityAuto:'taken from the address', startOnMap:'Start point set on the map.' });
-T.en.quotaHours = 'Hours are calculated from it: route length ÷ quota × 30 min plus 5 s per mailbox.';
+T.en.quotaHours = 'Hours are calculated from it: route length ÷ quota × 30 min plus 2 s per mailbox.';
 T.en.sideTownsShort = 'More towns';
 Object.assign(T.en, { areaWhole:'whole municipality, ≈ {km2} km²', areaPart:'district only, ≈ {km2} km²' });
 Object.assign(T.en, { bikeOk:'Drive between the places (bike, car or bus)', bikeHint:'E.g. villages 1–3 km apart: the trips between the places are counted as a ride (≈ 15 km/h + 5 min) instead of 30 min by bus; which vehicle does not matter. Distributing is on foot.', bikeLbl:'Driving between places', yes:'yes', byBike:'By bike (Google Maps)', farBike:'Still {d} to the route – ride there by bike?' });

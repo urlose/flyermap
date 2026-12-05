@@ -888,7 +888,7 @@ export function createPlanService(cache){
       const maxC=Math.min(items.length,budget._maxItems??items.length);   // after a re-plan with longer real rides: fewer streets
       stage('calculating');
       // 24.11.2026 (Frankfurt): planning a prefix is expensive (a whole city in the zone = minutes per try). A cheap lower bound
-      // first – every street walked once (with slack: routes may drop a street) + 5 s per mailbox – rules out prefixes that cannot fit,
+      // first – every street walked once (with slack: routes may drop a street) + the seconds per mailbox – rules out prefixes that cannot fit,
       // so the search only plans prefixes near the answer. The result is the same, only without the hopeless tries.
       let maxFit=maxC;
       { let len=0,mbs=0; for(let c=0;c<maxC;c++){ const it=items[c]; len+=+areas[it.ai].g.edges[it.i].len||0; mbs+=+it.mb||0;
