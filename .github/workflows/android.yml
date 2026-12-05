@@ -51,3 +51,13 @@ jobs:
           name: FlyerMap Android ${{ github.run_number }}
           body: FlyerMap.apk auf dem Android-Handy herunterladen und öffnen (Installation aus dieser Quelle erlauben).
           files: worker/FlyerMap.apk
+      # one link that never changes (05.12.2026): …/releases/download/android-latest/FlyerMap.apk is always the newest build
+      - name: Update the fixed download link
+        working-directory: worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create android-latest --repo "$GITHUB_REPOSITORY" --title "FlyerMap Android (immer die neueste Version)" --latest=false \
+              --notes "Feste Download-Adresse: FlyerMap.apk ist immer die neueste Android-Version. Herunterladen und öffnen (Installation aus dieser Quelle erlauben)."
+          gh release upload android-latest FlyerMap.apk --clobber --repo "$GITHUB_REPOSITORY"
