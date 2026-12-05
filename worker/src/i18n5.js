@@ -361,3 +361,6 @@ Object.assign(T.ru, { solTitle:'Проверенные решения', solSave:
 // routes of the colleagues in the same order (02.12.2026)
 Object.assign(T.de, { colRoutes:'Routen der Kollegen', colRouteOf:'Route von {n} · {p} % erledigt – lila gestrichelt = noch offen', colleague:'Kollege', colNone:'Keine Kollegen-Routen in diesem Auftrag.' });
 Object.assign(T.ru, { colRoutes:'Маршруты коллег', colRouteOf:'Маршрут: {n} · пройдено {p} % – фиолетовый пунктир = ещё не пройдено', colleague:'коллега', colNone:'В этом заказе нет маршрутов коллег.' });
+// the route map could not be opened (05.12.2026)
+Object.assign(T.de, { rmapErr:'Die Routenkarte konnte nicht geöffnet werden.' });
+Object.assign(T.ru, { rmapErr:'Не удалось открыть карту маршрутов.' });

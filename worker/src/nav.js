@@ -24,7 +24,9 @@ export function stepsFromPath(path){
 export function makeNav(plan){
   const path = plan.path || [];
   const steps = (plan.steps && plan.steps.length ? plan.steps : stepsFromPath(path)).slice().sort((x, y) => x[0] - y[0]);
-  const days = plan.days && plan.days.length ? plan.days : [{ i0:0, i1:Math.max(0, path.length - 1) }];
+  // a day without its start/end on the line (older or hand-made plans) covers the whole line instead of breaking the checkpoints
+  const last = Math.max(0, path.length - 1), okI = v => Number.isInteger(v) && v >= 0 && v <= last;
+  const days = plan.days && plan.days.length ? plan.days.map(d => okI(d && d.i0) && okI(d && d.i1) ? d : { ...(d || {}), i0:okI(d && d.i0) ? d.i0 : 0, i1:okI(d && d.i1) ? d.i1 : last }) : [{ i0:0, i1:last }];
   const sg = (a, b) => b[2] === 1 ? 0 : hv(a, b);   // jump to a far place of the order: no street in between
   const cum = [0]; for(let i = 1; i < path.length; i++) cum.push(cum[i - 1] + sg(path[i - 1], path[i]));
   // position of every tracker sample (8 m steps, same densify as the progress tracker) along the path, as a fractional index

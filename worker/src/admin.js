@@ -1045,7 +1045,7 @@ async function viewHelpInbox(showDone){
         ${h.amount != null || h.detail ? `<p class="small" style="margin:6px 0 0"><b>${esc(t('helpAmount'))}:</b> ${esc([h.amount != null ? '≈ ' + h.amount : '', h.detail ? t(h.detail === 'short' ? 'helpAmountShort' : 'helpAmountLeft') : ''].filter(Boolean).join(' '))}</p>` : ''}
         ${h.auto_answer && h.auto_answer !== h.answer ? `<p class="help-answer"><b>${esc(t('helpAutoAnswer'))}:</b> ${esc(h.auto_answer)}</p>` : ''}
         ${h.answer ? `<p class="help-answer"><b>${esc(t(h.auto && h.answer === (h.auto_answer || h.answer) ? 'helpAutoAnswer' : 'helpAnswer'))}:</b> ${esc(h.answer)}</p>` : ''}
-        <div class="hi-acts">${tk ? `<button class="btn ghost small" data-task="${tk.id}">${ICONS.flag}${esc(t('helpOpenTask'))}</button>` : ''}${h.lat != null ? `<a class="btn ghost small" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${(+h.lat).toFixed(6)},${(+h.lng).toFixed(6)}">${ICONS.pin}${esc(t('helpWhere'))}</a>` : ''}${solOk ? solutionBtnHtml(h, refs.get(h.id)) : ''}</div>
+        <div class="hi-acts">${tk ? `<button class="btn ghost small" data-task="${tk.id}">${ICONS.flag}${esc(t('helpOpenTask'))}</button>` : ''}${h.lat != null ? `<a class="btn ghost small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${(+h.lat).toFixed(6)}%2C${(+h.lng).toFixed(6)}">${ICONS.pin}${esc(t('helpWhere'))}</a>` : ''}${solOk ? solutionBtnHtml(h, refs.get(h.id)) : ''}</div>
         ${h.status === 'open' && A.bot ? botDraftHtml(h) : ''}
         ${h.status === 'open' ? `<textarea class="in" rows="2" maxlength="1000" placeholder="${esc(t('helpAnswerPh'))}"></textarea><div class="hi-acts"><button class="btn primary small" data-close="${h.id}">${ICONS.check}${esc(t('helpClose'))}</button></div>` : ''}
       </div>`; }).join('') : decide ? '' : emptyState(t('helpInboxNone'), 'inbox')}
@@ -2325,11 +2325,18 @@ async function viewTask(id){
       mo.remove(); toast(t('saved')); viewTask(id);
     };
   });
-  $('#tBig').onclick = () => viewTaskMap(id, () => viewTask(id));
-  $('#tRMap').onclick = () => viewTaskMap(id, () => viewTask(id)); if($('#tRepGo')) $('#tRepGo').onclick = () => viewTaskMap(id, () => viewTask(id));
+  // the route map of the order: the button shows at once that it is working, and an error is shown instead of nothing happening (05.12.2026)
+  const openRMap = async bt => {
+    if(bt){ if(bt.disabled) return; bt.disabled = true; bt.classList.add('busy'); }
+    try{ await viewTaskMap(id, () => viewTask(id)); }
+    catch(e){ console.error(e); toast(t('rmapErr') + (e && e.message ? ' (' + e.message + ')' : '')); }
+    finally{ if(bt && bt.isConnected){ bt.disabled = false; bt.classList.remove('busy'); } }
+  };
+  $('#tBig').onclick = e => openRMap(e.currentTarget);
+  $('#tRMap').onclick = e => openRMap(e.currentTarget); if($('#tRepGo')) $('#tRepGo').onclick = e => openRMap(e.currentTarget);
   // the "Meldungen" tile: reported pieces → straight to the route map where they are decided, otherwise to the section
   document.querySelectorAll('[data-rmp]').forEach(b => b.onclick = async () => { b.disabled = true; const e = await restoreRemoved(b.dataset.rmp, JSON.parse(b.dataset.rmk || '[]')); if(e){ b.disabled = false; toast(errText(e)); return; } try{ await loadTasks(); }catch{} viewTask(id); });
-  $('#tRepCard').onclick = () => { if(repOpen && !lateN) return viewTaskMap(id, () => viewTask(id)); const el = $('#tReports'); if(el) el.scrollIntoView({ behavior:'smooth', block:'start' }); };
+  $('#tRepCard').onclick = e => { if(repOpen && !lateN) return openRMap(e.currentTarget); const el = $('#tReports'); if(el) el.scrollIntoView({ behavior:'smooth', block:'start' }); };
   $('#tOnMap').onclick = () => showOnMap({ kind:'task', id }); $('#tEdit2').onclick = () => $('#tEdit').click();
   secNav($('#tNav'));
   // help requests that belong to this order
