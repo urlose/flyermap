@@ -6,7 +6,9 @@ import L from 'leaflet';
   const deep = a => !Array.isArray(a) ? a : typeof a[0] === 'number' ? ll(a) : a.filter(x => x != null).map(deep);
   const cv = L.Polyline.prototype._convertLatLngs; L.Polyline.prototype._convertLatLngs = function(x){ return cv.call(this, deep(x)); };
   for(const C of [L.Marker, L.CircleMarker, L.Circle]){ const ini = C.prototype.initialize, set = C.prototype.setLatLng;
-    C.prototype.initialize = function(p, ...r){ return ini.call(this, ll(p), ...r); }; if(set) C.prototype.setLatLng = function(p){ return set.call(this, ll(p)); }; } }
+    C.prototype.initialize = function(p, ...r){ return ini.call(this, ll(p), ...r); }; if(set) C.prototype.setLatLng = function(p){ return set.call(this, ll(p)); }; }
+  // a map that was closed already (screen changed) can still get a late call (timer, popup, animation): no crash then
+  const mp = L.Map.prototype._getMapPanePos; L.Map.prototype._getMapPanePos = function(){ return this._mapPane ? mp.call(this) : L.point(0, 0); }; }
 import { t } from './i18n.js';
 import { $, esc, css, searchPlaces, bikeRoute, NATIVE } from './core.js';
 
