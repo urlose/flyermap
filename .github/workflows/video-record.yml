@@ -1,0 +1,29 @@
+# Onboarding video frames (05.12.2026): the real distributor app with a fake backend, real map tiles. Frames go to the branch video-out.
+name: Onboarding video frames
+on:
+  push:
+    branches: ['video/**']
+    paths: ['test/video/**', '.github/workflows/video-record.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: worker
+      - run: node build.mjs
+        working-directory: worker
+      - run: npm i --no-save playwright@1.48.2 && npx playwright install --with-deps chromium
+        working-directory: test/ui
+      - run: |
+          for lg in ru de; do NODE_PATH=test/ui/node_modules node test/video/record.cjs out/$lg $lg; done
+      - run: |
+          cd out && git init -q && git checkout -q -b video-out && git add -A
+          git -c user.name=ci -c user.email=ci@example.com commit -qm "frames ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" video-out
