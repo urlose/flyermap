@@ -1,4 +1,12 @@
 import L from 'leaflet';
+// Route points can carry extra fields ([lat, lng, 1, 'r'] = walk over to a replacement street). Leaflet turns an array with more
+// than 3 values into null and then crashes while drawing ("null is not an object (evaluating 't[0]')", Löhne 05.12.2026).
+// Every line and marker therefore gets plain [lat, lng] points, and empty entries are dropped.
+{ const ll = a => Array.isArray(a) && a.length > 3 && typeof a[0] === 'number' ? [a[0], a[1]] : a;
+  const deep = a => !Array.isArray(a) ? a : typeof a[0] === 'number' ? ll(a) : a.filter(x => x != null).map(deep);
+  const cv = L.Polyline.prototype._convertLatLngs; L.Polyline.prototype._convertLatLngs = function(x){ return cv.call(this, deep(x)); };
+  for(const C of [L.Marker, L.CircleMarker, L.Circle]){ const ini = C.prototype.initialize, set = C.prototype.setLatLng;
+    C.prototype.initialize = function(p, ...r){ return ini.call(this, ll(p), ...r); }; if(set) C.prototype.setLatLng = function(p){ return set.call(this, ll(p)); }; } }
 import { t } from './i18n.js';
 import { $, esc, css, searchPlaces, bikeRoute, NATIVE } from './core.js';
 
