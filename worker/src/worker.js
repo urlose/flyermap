@@ -1262,6 +1262,15 @@ function viewProfile(){
 export async function acceptToken(token){ W.token = token; await store.set('token', token); await store.set('role', 'worker'); await loadMe(); W.canAdmin = !!(await store.get('canAdmin')); W.hooks.loggedIn && W.hooks.loggedIn(); }
 
 /* ================= boot ================= */
+// points the phone recorded but the server may not have (05.12.2026: a pause from another tab made the server drop 2 hours):
+// once per running route the whole recorded track is offered again – the server keeps only times it does not have yet
+const BF_V = 1;
+async function backfillTrack(){
+  const r = W.route; if(!r || !r.id || r.endedAt || r.backfilled === BF_V || !W.token) return;
+  const pts = (W.track || []).filter(p => p && p[2] >= r.startedAt).map(p => ({ t:new Date(p[2]).toISOString(), lat:+(+p[0]).toFixed(6), lng:+(+p[1]).toFixed(6), acc:null }));
+  try{ for(let i = 0; i < pts.length; i += 800) await rpc('backfill_points', { p_token:W.token, p_route_id:r.id, p_points:pts.slice(i, i + 800) });
+    if(W.route === r){ r.backfilled = BF_V; await saveRoute(); } }catch{}
+}
 export async function bootWorker(){
   W.token = await store.get('token'); W.me = await store.get('me'); setLegalFirm(W.me && W.me.company); W.canAdmin = !!(await store.get('canAdmin'));
   W.route = await store.get('route'); W.queue = await store.get('queue') || []; W.track = await store.get('track') || [];
@@ -1269,7 +1278,7 @@ export async function bootWorker(){
   UI.role = 'worker'; UI.onTab = workerTab;
   if(W.route && !W.route.endedAt){
     const pid = W.route.planId; if(pid && !W.prev){ try{ W.prev = await rpc('plan_progress', { p_token:W.token, p_plan_id:pid }); }catch{} }
-    workerTab('map'); if(!W.route.paused || W.route.autoPaused) startWatching(); flush(); loadMe(); return true;
+    workerTab('map'); if(!W.route.paused || W.route.autoPaused) startWatching(); flush(); loadMe(); setTimeout(backfillTrack, 8000); return true;
   }
   const [lk, lid] = getLoc().split('/');   // after a reload: the screen the worker was on
   workerTab(lk === 'map' || lk === 'people' ? lk : 'tasks'); flush(); await loadMe();
