@@ -264,3 +264,4 @@ Object.assign(T.en, { solTitle:'Verified solutions', solSave:'Save as solution',
   solErr_text_required:'Situation and answer must not be empty.', solErr_draft_exists:'A draft of this solution already exists.', solErr_not_draft:'This solution is already approved.' });
 Object.assign(T.en, { colRoutes:'Colleagues\' routes', colRouteOf:'Route of {n} · {p} % done – dashed = still open', colleague:'colleague', colNone:'No colleagues\' routes in this order.' });
 Object.assign(T.en, { rmapErr:'The route map could not be opened.' });
+Object.assign(T.en, { adminErr:'Display error – please send a screenshot to Asad' });
