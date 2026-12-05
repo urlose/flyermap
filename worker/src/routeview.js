@@ -6,7 +6,7 @@ import { t } from './i18n.js';
 import { $, esc } from './core.js';
 import { cleanup, makeMap, ICONS } from './ui.js';
 
-const VS = { names:true };   // remembered while the app is open
+const VS = { names:true, full:null };   // remembered while the app is open (full: info card open on a phone)
 
 // opts: { title, anonTitle, lines:[text], stats:[[label, value]], legend:[{ color, label, anonLabel, sub }], note, action:{ label, run },
 //         layers:[{ key, label, on, add(group, L), focus(map) }], back,
@@ -37,13 +37,17 @@ export function openMapView(opts){
   const focusAt = {};
   const card = () => {
     const n = VS.names;
-    $('#rvCard').innerHTML = `<b class="rv-title">${esc(n ? opts.title : (opts.anonTitle || opts.title))}</b>
+    // phone: the card is short (title, 3 numbers, names with status) so the map stays visible; "Mehr" opens all of it
+    const el = $('#rvCard'), small = innerWidth < 900, full = !small || VS.full === true;
+    el.classList.toggle('mini', !full);
+    el.innerHTML = `${small ? `<button class="rv-more" id="rvMore" aria-expanded="${full}">${esc(t(full ? 'rvLess' : 'rvMore'))}${ICONS.chevron}</button>` : ''}<b class="rv-title">${esc(n ? opts.title : (opts.anonTitle || opts.title))}</b>
       ${(opts.lines || []).filter(Boolean).map(l => `<div class="rv-line">${esc(l)}</div>`).join('')}
       ${(opts.stats || []).length ? `<div class="rv-stats">${opts.stats.filter(s => s && s[1] != null && s[1] !== '').map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
       ${(opts.legend || []).length ? `<div class="rv-legend">${opts.legend.map(x => `<div class="lg"><i style="background:${esc(x.color)}"></i><b>${esc(n ? x.label : (x.anonLabel || x.label))}</b>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</div>${(x.meta || []).length ? `<div class="lg-meta">${x.meta.map(e => `<em class="${esc(e.c || '')}">${esc(e.s)}</em>`).join('')}</div>` : ''}`).join('')}</div>` : ''}
       ${opts.note ? `<div class="rv-note">${esc(opts.note)}</div>` : ''}
       ${opts.action ? `<button class="btn ghost small rv-act" id="rvAct">${esc(opts.action.label)}</button>` : ''}`;
     if(opts.action) $('#rvAct').onclick = () => opts.action.run();
+    const mo = $('#rvMore'); if(mo) mo.onclick = () => { VS.full = !full; card(); };
   };
   const fitAll = () => {
     if(!bounds.isValid() || !$('#rvCard')) return;   // the view may already be closed
