@@ -1,0 +1,9 @@
+-- 05.12.2026, applied live as migration push_points_pause_and_backfill (Muhiddinkhon, Stuttgart):
+-- a pause set by a second tab of the same person (stale GPS, auto pause) reached the server as a normal pause; push_points then
+-- returned 0 for every batch (no error), the phone deleted its queue → 2 hours of walking were lost on the server.
+-- 1) push_points2: ANY pause (not only automatic) is cancelled when the new points show the person walking (> 300 m, or moving
+--    within 10 min of the pause); otherwise the phone gets state "paused" instead of a silent drop (pause_log kind points_rejected).
+-- 2) backfill_points(p_token, p_route_id, p_points): the app sends the recorded track of a running route once more (once per route,
+--    after an update); only times the server does not have, inside started_at..ended_at/now, acc <= 60; point_count and distance_m
+--    are recomputed from all points (15 m/s filter). pause_log kind 'backfill'.
+-- Full definitions: see the live database (pg_get_functiondef) – same body as before plus the changes above.
