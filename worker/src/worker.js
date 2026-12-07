@@ -12,6 +12,7 @@ import { setLegalFirm } from './legal.js';
 import { commitDialog, commitNote, cancelDialog, cancelLabel, contractGate } from './contractview.js';
 import { amountFieldHtml, bindAmount, sendHelp } from './helpform.js';
 import { introOnce, introVideo } from './introview.js';
+import { viewMyWork } from './myhistory.js';
 import { t, I } from './i18n.js';
 import { NATIVE, PRIVACY_URL, sb, store, rpc, errText, deMobile, $, esc, css, hav, fmtDist, fmtHm, fmtN, fmtTime, fmtDay, loopPath } from './core.js';
 import { waVerify } from './auth.js';
@@ -1220,7 +1221,8 @@ function viewProfile(){
       <div class="person-row big">${avatar(me.name)}<div><b>${esc(me.name || '')}</b><span>${esc(/^\+490000/.test(me.phone || '') ? t('noPhoneYet') : (me.phone || ''))}</span>${me.company && me.company.name && !/^\[/.test(me.company.name) ? `<span>${esc(t('myFirm'))}: ${esc(me.company.name)}</span>` : ''}</div></div>
       ${hand ? `<div class="hint">${esc(t('handoverHint'))}</div>` : ''}
       ${!hand && !(me.cities || []).length ? `<div class="warnbox">${esc(t('cityNeeded'))}</div>` : ''}
-      <button class="btn ghost" id="pHelp" style="margin-top:14px">${ICONS.chat}${esc(t('needHelp'))}</button>
+      <button class="card acc acc-info task-card" id="pWork" style="margin-top:14px"><div class="tc-main"><b>${esc(t('myWork'))}</b><div class="tc-meta"><i>${ICONS.calendar}${esc(t('myWorkSub'))}</i></div></div>${ICONS.chevron}</button>
+      <button class="btn ghost" id="pHelp" style="margin-top:10px">${ICONS.chat}${esc(t('needHelp'))}</button>
       <div class="card" style="display:block;margin-top:16px">
         <label class="f" for="pName" style="margin-top:0">${esc(t('name'))}</label><input class="in" id="pName" value="${esc(nameVal)}" autocomplete="name">
         <button class="btn ghost small hidden" id="pWa" style="margin:0 0 10px">${ICONS.chat}${esc(t('waConfirm'))}</button>
@@ -1239,6 +1241,7 @@ function viewProfile(){
     </div>`);
   cp.bind(); bindLegal(viewProfile);
   $('#pHelp').onclick = () => viewHelp(null, () => workerTab('people'));
+  $('#pWork').onclick = () => viewMyWork(W, () => workerTab('people'));
   $('#pOffers').onchange = async e => { const on = e.target.checked; try{ await rpc('set_offers', { p_token:W.token, p_on:on }); if(W.me) W.me.offers_ok = on; await store.set('me', W.me); toast(t('saved')); }catch(err){ e.target.checked = !on; toast(errText(err)); } };
   store.get('theme').then(v => { W.theme = v; document.querySelectorAll('[data-theme-set]').forEach(b => { const on = b.dataset.themeSet === (v || 'system'); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); });
   sb.rpc('wa_enabled').then(({ data }) => { const b = $('#pWa'); if(data && b){ b.classList.remove('hidden'); b.onclick = async () => { const r = await waVerify(W.token, () => workerTab('people')); if(r && r.state === 'phone'){ await loadMe(); toast(t('waPhoneOk', { p:r.phone })); workerTab('people'); } }; } }).catch(() => {});

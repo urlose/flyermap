@@ -26,6 +26,7 @@ import { loadStudios, studioBtnHtml, openStudioPicker } from './studios.js';
 import { viewLiveMap, dueInfo, LM } from './livemap.js';
 import { listView, viewSwitch, bindViewSwitch, tableHtml, bindTable } from './tables.js';
 import { STATS } from './stats.js';
+import { dayKey, pauseFull, workMin, groupDays, placeTxt, hhmm, brkMin, brkTxt, adjTxt, dayLine, daysSum } from './workdays.js';
 import { createHighlighter, keyOf, nameShown as nameShownOf } from './sugmap.js';
 import { planRows } from './budgetplan.js';
 import { atomicReplan } from './replan.js';
@@ -245,28 +246,9 @@ function viewLive(){
 
 /* ---------- MITARBEITER: admin profile + team ---------- */
 /* ---------- working days (routes): shared by the Mitarbeiter list and the worker page ---------- */
-const dayKey = r => new Date(r.started_at).toLocaleDateString('sv-SE');   // local YYYY-MM-DD
-// net working time: start to end minus breaks, plus a correction by the admin (adj_s; the GPS times stay as recorded)
-// a pause counts in full hours only (1:15 → 1 h, 0:40 → 0): the rest is working time
-// pause of a day: under an hour it counts exactly, from an hour on in full hours (1:15 → 1 h)
-const pauseFull = sec => (sec || 0) < 3600 ? Math.round((sec || 0) / 60) : Math.floor(sec / 3600) * 60;   // minutes
-// minus the time walked together with a colleague on the colleague's route (together_s, counted there)
-const rawMin = r => ((r.ended_at ? new Date(r.ended_at) : Date.now()) - new Date(r.started_at)) / 60000 + (r.adj_s || 0) / 60 - (r.together_s || 0) / 60;
-const workMin = r => r._min != null ? r._min : Math.max(0, rawMin(r) - pauseFull(r.break_s));
-// several sessions of one person on one day (Feierabend + start again, app restarted …) are one working day:
-// one line, one map, distances and times added up. id = first session (newest first lists stay newest first).
+// the day helpers (times, pause, place, day line) live in workdays.js – the worker app shows the same numbers
 function mergeDays(routes){
-  const groups = new Map();
-  for(const r of routes || []){
-    const k = r.worker_id + '|' + dayKey(r); let g = groups.get(k);
-    if(!g){ g = { ...r, ids:[], _routes:[], distance_m:0, break_s:0, together_s:0, _min:0, _raw:0 }; groups.set(k, g); }
-    g.ids.push(r.id); g._routes.push(r); g.distance_m += r.distance_m || 0; g.break_s += r.break_s || 0; g.together_s += r.together_s || 0; g._raw += rawMin(r); g._min = Math.max(0, g._raw - pauseFull(g.break_s));
-    if(new Date(r.started_at) < new Date(g.started_at)) g.started_at = r.started_at;
-    if(!r.ended_at) g.ended_at = null; else if(g.ended_at && new Date(r.ended_at) > new Date(g.ended_at)) g.ended_at = r.ended_at;
-    if(!g.place && r.place) g.place = r.place; if(!g.plan_id && r.plan_id) g.plan_id = r.plan_id;
-    if(r.track_deleted_at == null) g.track_deleted_at = null;
-  }
-  const out = [...groups.values()]; (A.dayGroups = A.dayGroups || new Map()); out.forEach(g => A.dayGroups.set(g.id, g));
+  const out = groupDays(routes); (A.dayGroups = A.dayGroups || new Map()); out.forEach(g => A.dayGroups.set(g.id, g));
   return out;
 }
 const todayTrack = async wid => {
@@ -275,22 +257,9 @@ const todayTrack = async wid => {
   return dayPoints({ ids:(data || []).map(r => r.id) });
 };
 const dayPoints = async g => { const lists = await Promise.all((g.ids || [g.id]).map(id => fetchPoints(id).catch(() => []))); return lists.flat().sort((a, b) => new Date(a.t) - new Date(b.t)); };
-// place of a working day + order name, without repeats: "Rosenhammer, Weidenberg · Weidenberg 1" instead of
-// "Rosenhammer, Weidenberg · Weidenberg 1 · Weidenberg (Tag 1)" (the "(Tag 1)" of a merged order was wrong on every other day)
-const placeTxt = r => { const pl = String(r.place || ''), low = pl.toLowerCase(), seen = new Set();
-  const parts = String(r.task_title || '').split(' · ').map(x => x.replace(/\s*\(Tag \d+\)\s*$/i, '').trim()).filter(x => { const k = x.toLowerCase(); if(!x || seen.has(k) || low.split(/,\s*/).includes(k)) return false; seen.add(k); return true; });
-  return [pl, ...parts].filter(Boolean).join(' · '); };
-const hhmm = d => new Date(d).toLocaleTimeString(loc(), { hour:'2-digit', minute:'2-digit' });
 const dayFilter = () => A.dFilter || (A.dFilter = { from:'', to:'', place:'' });
 const dayMatches = (r, f) => { const d = dayKey(r); return (!f.from || d >= f.from) && (!f.to || d <= f.to) && (!f.place || r.place === f.place); };
 const filterOn = f => !!(f.from || f.to || f.place);
-// pause of a working day in minutes (also a pause that is running right now)
-const brkMin = r => pauseFull(r.break_s);
-const brkTxt = min => min >= 1 ? ' · ' + t('pauseLbl') + ' ' + fmtHm(min) + ' ' + t('h') : '';
-// a correction in minutes as +7 Min. / −1:45 Std. (decimal hours like 0,1 were misread)
-const adjTxt = min => { const m = Math.round(Math.abs(min)); return (min > 0 ? '+' : '−') + (m < 60 ? m + ' ' + t('min') : Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ' ' + t('h')); };
-const dayLine = (r, cls) => `<button class="row-line rbtn ${cls || ''}" data-r="${r.id}" data-w="${r.worker_id}"><div class="rb-main"><b>${esc(new Date(r.started_at).toLocaleDateString(loc(), { weekday:'short', day:'2-digit', month:'2-digit', year:'2-digit' }))} · ${esc(hhmm(r.started_at))}–${esc(r.ended_at ? hhmm(r.ended_at) : t('active'))}</b><small data-place="${r.id}">${esc(placeTxt(r) || '…')}</small></div><span>${esc(fmtDist(r.distance_m || 0))} · ${esc(fmtHm(workMin(r)) + ' ' + t('h') + brkTxt(brkMin(r)))}${r.adj_s ? `<em class="tg-badge">${esc(t('adjBadge', { m:adjTxt(r.adj_s / 60) }))}</em>` : ''}${r.together_s >= 60 ? `<em class="tg-badge">${esc(t('togetherBadge', { m:Math.round(r.together_s / 60) }))}</em>` : ''}</span></button>`;
-const daysSum = list => list.length ? t(list.length === 1 ? 'daysSum1' : 'daysSum', { n:list.length, km:fmtDist(list.reduce((a, r) => a + (r.distance_m || 0), 0)), h:fmtHm(list.reduce((a, r) => a + workMin(r), 0)) }) : '';
 // days without an order (or whose order was deleted): name the place from the first GPS point, once, and keep it
 async function fillPlaces(list, done){
   let changed = false;
