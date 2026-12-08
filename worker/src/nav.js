@@ -1,3 +1,4 @@
+import Planner from '../../admin/planner.js';
 // Turn-by-turn guidance along a planned route (like a walking navigation): where am I on the line, what is the next turn.
 // Pure logic, no DOM. path = [[lat,lng],…], steps = [[pathIndex, 'start'|'S'|'SL'|'SR'|'L'|'R'|'U'|'end', streetName],…], days = [{i0,i1,…}]
 const R = 6371000, RAD = Math.PI / 180;
@@ -32,7 +33,7 @@ export function makeNav(plan){
   // position of every tracker sample (8 m steps, same densify as the progress tracker) along the path, as a fractional index
   const posOf = [0];
   for(let i = 1; i < path.length; i++){ const n = Math.max(1, Math.ceil(sg(path[i - 1], path[i]) / 8)); for(let k = 1; k <= n; k++) posOf.push(i - 1 + k / n); }
-  let pos = 0, isDone = null, dayR = null;
+  let pos = 0, isDone = null, dayR = null, lastP = null;
   const mAt = q => { const j = Math.max(0, Math.min(path.length - 1, Math.floor(q))); return j < path.length - 1 ? cum[j] + (q - j) * (cum[j + 1] - cum[j]) : cum[j]; };   // metres along the line
   const seg = (p, j) => {   // distance from p to segment j (path[j]→path[j+1]) and the fraction along it, in metres (flat approximation)
     const a = path[j], b = path[j + 1], kx = Math.cos(p[0] * RAD) * R * RAD, ky = R * RAD;
@@ -41,7 +42,7 @@ export function makeNav(plan){
     return { d:Math.hypot(ax + t * dx, ay + t * dy), t };
   };
   const api = {
-    path, steps, days, cum, posOf, get pos(){ return pos; },
+    path, steps, days, cum, posOf, mAt, get pos(){ return pos; },   // mAt: metres along the line at a (fractional) position
     setPosFromSample(i){ if(i >= 0 && i < posOf.length) pos = posOf[i]; else pos = Math.max(0, path.length - 1); },
     dayAt(p){ const j = Math.floor(p == null ? pos : p); const k = days.findIndex(d => j < d.i1 || (j === d.i1 && d === days[days.length - 1])); return k < 0 ? days.length - 1 : k; },
     // which tracker sample a position on the line belongs to (posOf is ascending)
@@ -57,13 +58,25 @@ export function makeNav(plan){
     locate(lat, lng, init){
       if(path.length < 2) return { off:0 };
       const p = [lat, lng]; let best = null, near = Infinity;
+      // the walker's own direction (last fix → this one, at least 4 m): on a street the line runs along twice (into a dead end
+      // and back) the leg that goes the walker's way is the right one – without it the position slid back along the way in,
+      // 8 m with every fix, and the app re-routed for "walking back" while the walker did exactly what it showed (08.12.2026)
+      let mv = null;
+      if(lastP && !init){ const kx = Math.cos(lat * RAD) * R * RAD, ky = R * RAD, dx = (lng - lastP[1]) * kx, dy = (lat - lastP[0]) * ky, l = Math.hypot(dx, dy); if(l >= 4) mv = [dx / l, dy / l]; }
+      if(!lastP || init || (mv && Math.hypot((lng - lastP[1]) * Math.cos(lat * RAD) * R * RAD, (lat - lastP[0]) * R * RAD) >= 4)) lastP = p;
       for(let j = 0; j <= path.length - 2; j++){
         const s = seg(p, j); if(s.d < near) near = s.d;
         if(s.d > 50) continue;
         const q = j + s.t, done = isDone ? isDone(api.sampleAt(q)) : false;
         const other = dayR && (q < dayR.i0 - 0.5 || q > dayR.i1 + 0.5) ? 45 : 0;
+        // back / far are measured in metres along the line (08.12.2026), not in points: one point of the line can be 150 m of
+        // street, so "3 points back" let the guidance jump back onto the way out of a dead end while the walker came back on it
+        // – the arrow turned round and the app re-routed again and again ("walking back")
+        const dm = mAt(q) - mAt(pos);
+        let against = 0;
+        if(mv && path[j + 1][2] !== 1){ const kx = Math.cos(path[j][0] * RAD) * R * RAD, ky = R * RAD, sx = (path[j + 1][1] - path[j][1]) * kx, sy = (path[j + 1][0] - path[j][0]) * ky, sl = Math.hypot(sx, sy); if(sl > 1 && (sx * mv[0] + sy * mv[1]) / sl < -0.5) against = 20; }
         const score = other + (init ? s.d - (done ? 30 : 0) - q * 0.001
-          : s.d + (done && Math.abs(q - pos) > 4 ? 35 : 0) + (q < pos - 3 ? 25 : 0) + Math.min(40, Math.max(0, mAt(q) - mAt(pos) - 150) * 0.05));   // far ahead along the route (e.g. the end of the day runs back along the street walked first)   // the piece right here was just marked as walked: no penalty
+          : s.d + (done && Math.abs(dm) > 30 ? 35 : 0) + (dm < -15 ? 25 : 0) + Math.min(40, Math.max(0, dm - 150) * 0.05) + Math.abs(dm) * 0.002 + against);   // far ahead along the route (e.g. the end of the day runs back along the street walked first)   // the piece right here was just marked as walked: no penalty
         if(!best || score < best.score) best = { score, d:s.d, pos:q };
       }
       if(best) pos = best.pos;
@@ -192,6 +205,17 @@ export function rerouteDay(plan, dayIdx, isDone, here, head){
   const sp0 = dijkstra(start); let jNear = null;
   for(let j = day.i0; j < day.i1; j++) if(open[j] && isFinite(sp0.d[vid[j]]) && (jNear == null || sp0.d[vid[j]] < sp0.d[vid[jNear]])) jNear = j;
   const cands = [build(null)]; if(jNear != null) cands.push(build(jNear));
+  // the best order (08.12.2026): the open streets of the day as one walk over the plan's network – the same planner that makes
+  // the routes (each open street once, repeats only where the streets force it), starting here and ending at the last open
+  // street, without the walk back to the day's end. Replaying real GPS days showed that "always the nearest open street"
+  // sent people over walked streets again and again (a third of each new way) and back to the start at the end.
+  try{
+    const g = { pts, edges:E.map(e => ({ a:e.a, b:e.b, len:e.len, coords:[pts[e.a], pts[e.b]] })), adj:pts.map(() => []) };
+    g.edges.forEach((e, i) => { g.adj[e.a].push({ e:i, to:e.b }); g.adj[e.b].push({ e:i, to:e.a }); });
+    const req = []; E.forEach((e, i) => { if(e.req) req.push(i); });
+    const r = Planner.planPart(g, req, pts[start], start, undefined, true);
+    if(r && r.covered && r.path && r.path.length > 1) cands.push({ out:r.path, len:r.length_m, cpp:true });
+  }catch{}
   const best = cands.reduce((x, y) => y.len < x.len ? y : x);
   return best.out.length > 1 ? best.out : null;
 }
