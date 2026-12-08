@@ -89,13 +89,17 @@ export function createPlanService(cache){
         });
         walkMinutes = walkIn.min * distances.at(-1) / distance;
       }
-      const L = path.length, jump = !walkIn && (!!name || pi === 0) && L > 0;
+      // routes end where their last street is (open routes, 08.12.2026): a next piece that does not begin there is reached by
+      // a jump as well (no straight line drawn through the houses), counted as a walk of the straight distance × 1.3
+      const L = path.length, gapM = !walkIn && L > 0 ? segLen(path[L - 1], r.path[0]) : 0, gapWalk = !name && pi > 0 && gapM > 60;
+      const jump = !walkIn && (!!name || pi === 0 || gapWalk) && L > 0;
+      if(gapWalk) walkMinutes = Math.round(gapM * 1.3 / (Planner.WALK_KMH * 1000 / 60));
       partStarts?.push(L);
       const tot = r.path.slice(1).reduce((s, q, j) => s + segLen(r.path[j], q), 0) || 1;
       r.path.forEach((q, j) => {   // a jump costs the ride: bike ≈ 15 km/h + 5 min, bus 30 min
         path.push(j === 0 && jump ? [q[0], q[1], 1] : [q[0], q[1]]);
         const d = j ? segLen(r.path[j - 1], q) : 0;
-        segMin.push(j === 0 ? (jump ? (rideMin ? rideMin(path[L - 1], q, pi) : TRAVEL_MIN) : walkMinutes) : r.minutes * d / tot); segMb.push(j ? (r.mailboxes || 0) * d / tot : 0); segSt.push(j ? (r.street_m || 0) * d / tot : 0); place.push(name || '');
+        segMin.push(j === 0 ? (jump ? (gapWalk ? walkMinutes : rideMin ? rideMin(path[L - 1], q, pi) : TRAVEL_MIN) : walkMinutes) : r.minutes * d / tot); segMb.push(j ? (r.mailboxes || 0) * d / tot : 0); segSt.push(j ? (r.street_m || 0) * d / tot : 0); place.push(name || '');
       });
       (r.steps || []).forEach(st => steps.push([st[0] + L, st[1], st[2]])); (r.boxes || []).forEach(x => boxes.push(x));
       for(const x of r.reserve || []){ const k = x.p && x.p[0] ? x.p[0].join(',') : ''; if(k && !resSeen.has(k)){ resSeen.add(k); reserve.push(x); } }   // replacement streets of every piece
@@ -335,14 +339,14 @@ export function createPlanService(cache){
       for(const c of all){
         const m = Math.ceil(Planner.routeMinutes(c.len * 1.35, c.mb) / K / MAXSPAN);
         if(m <= 1){ if(c.forced) c.park = parkOf(c.g, c.ids); pieces.push(c); continue; }
-        const pp = Planner.planFlyers(subGraph(c.g, c.ids), c.park, 1e9, m, { days:1, hoursPerDay:99 });
+        const pp = Planner.planFlyers(subGraph(c.g, c.ids), c.park, 1e9, m, { days:1, hoursPerDay:99, closed:true });   // back to the parked car
         for(const r of pp.routes){ const ids = (r.part || []).map(i => c.ids[i]); if(!ids.length) continue; const mb = ids.reduce((a, i) => a + c.g.edges[i].mb, 0); if(mb < 10) continue;
           pieces.push({ area:c.area, g:c.g, ids, mb, len:ids.reduce((a, i) => a + c.g.edges[i].len, 0), park:parkOf(c.g, ids), forced:c.forced }); }
         if(stale()) return { skipped:true };
       }
       all = pieces;
       for(const c of all){
-        const p = Planner.planFlyers(subGraph(c.g, c.ids), c.park, 1e9, Math.max(1, Math.min(K, Math.floor(c.mb / 30))), { days:1, hoursPerDay:99 });
+        const p = Planner.planFlyers(subGraph(c.g, c.ids), c.park, 1e9, Math.max(1, Math.min(K, Math.floor(c.mb / 30))), { days:1, hoursPerDay:99, closed:true });   // back to the parked car
         c.routes = p.routes.map(({ part, ...r }) => r); c.mb = p.mailboxes;
         c.work = c.routes.reduce((a, r) => a + r.minutes, 0); c.span = Math.max(...c.routes.map(r => r.minutes));
         c.score = c.mb / (c.work + CORE_PARK * c.routes.length);
