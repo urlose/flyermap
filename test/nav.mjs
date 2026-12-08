@@ -70,4 +70,23 @@ const before = nav.pos, r = nav.locate(...at(200, 150)); check(r.off > 50 && nav
   const t6 = P.makeTracker(pth); t6.addTrack([at(0, 0), at(500, 300)]);
   check(t6.pct() < 10, `a straight jump across the block marks nothing in between (${t6.pct()} %)`);
 }
+// Dead end walked in and back on one long segment each way (08.12.2026): following the line exactly, the position must not
+// slide back onto the way in (that made the app re-route for "walking back" again and again while the walker did it right)
+{
+  const pth = [at(0, 0), at(150, 0), at(150, 160), at(150, 0), at(300, 0), at(450, 0)];
+  const pl = { path:pth, steps:[], days:[{ i0:0, i1:pth.length - 1 }] }, t7 = P.makeTracker(pth), nv = makeNav(pl); nv.setDoneCheck(i => t7.isDone(i));
+  let prev = null, worst = 0, lastM = 0;
+  const go = (x0, y0, x1, y1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8); for(let k = 1; k <= n; k++){ const p = at(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n); if(prev) t7.markLine(prev, p); else t7.mark(p); prev = p; nv.locate(p[0], p[1]); const m = nv.mAt(nv.pos); worst = Math.min(worst, m - lastM); lastM = m; } };
+  go(0, 0, 150, 0); go(150, 0, 150, 160); go(150, 160, 150, 0); go(150, 0, 450, 0);
+  check(worst > -15, `in and out of a dead end: the position never goes back along the line (worst step ${Math.round(worst)} m)`);
+  check(nv.pos > 4.5, `at the end the position is on the last street (pos ${nv.pos.toFixed(2)})`);
+}
+// Re-routing: the open streets in one walk without going back to the start (a long street with two side streets)
+{
+  const pth = [at(0, 0), at(200, 0), at(200, 150), at(200, 0), at(400, 0), at(400, 150), at(400, 0)];
+  const pl = { path:pth, steps:[], days:[{ i0:0, i1:pth.length - 1 }] }, t8 = P.makeTracker(pth);
+  const np = rerouteDay(pl, 0, i => t8.isDone(i), at(0, 0), null);
+  let L = 0; for(let i = 1; i < (np || []).length; i++) L += P.dist(np[i - 1], np[i]);
+  check(np && L <= 860, `re-routed way covers both side streets in ${Math.round(L)} m (≤ 860 m: ends in the last side street, no walk back)`);
+}
 process.exit(fail ? 1 : 0);

@@ -1168,7 +1168,9 @@ function viewTracking(){
     trackLine.addLatLng([lat, lng]); view.me(lat, lng);
     if(nav){
       checkMiss(lat, lng);
-      const mAt = q => guide.cum[Math.max(0, Math.min(guide.cum.length - 1, Math.floor(q)))], before = mAt(guide.pos);
+      // metres along the line, inside a segment too (08.12.2026): with whole points only, stepping over a corner where a 130 m
+      // segment ends counted as 130 m back or ahead – the app re-routed for "walking back" / "jump ahead" while the walker followed the line
+      const mAt = q => guide.mAt(q), before = mAt(guide.pos);
       lastOff = guide.locate(lat, lng).off;
       // own way: off the guided line but on an open street of the day, a jump far ahead along the line (the walker does a later
       // part first), or the end of the line reached while streets of the day are still open
