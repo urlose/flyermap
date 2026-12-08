@@ -587,7 +587,10 @@
   const bearing = (a, b) => Math.atan2((b[1] - a[1]) * Math.cos(a[0] * RAD), b[0] - a[0]) / RAD;
   const turnCode = d => { const a = Math.abs(d); return a < 25 ? 'S' : a < 60 ? (d < 0 ? 'SL' : 'SR') : a < 150 ? (d < 0 ? 'L' : 'R') : 'U'; };
   // rootNode (optional): common start/end junction, so that several day-loops of one worker all begin and end at the same place
-  function planPart(g, req, start, rootNode, walkTree = sssp){
+  // open (08.12.2026): the route starts at the root but may END anywhere – no walk back to the start over streets that are
+  // done already. The GPS tracks of the finished orders showed that the distributors do not go back (they come by bus/train,
+  // only 28 of 91 working days ended at the start), so the way back was planned, paid as planned time and walked twice for nothing.
+  function planPart(g, req, start, rootNode, walkTree = sssp, open = false){
     if(!req.length) return { path:[], length_m:0, street_m:0, edges:0, steps:[] };
     const inst = req.map(e => ({ e, dead:false }));
     const touched = new Set(); for(const e of req){ touched.add(g.edges[e].a); touched.add(g.edges[e].b); }
@@ -610,12 +613,15 @@
     // pair odd junctions with short connecting walks: global greedy + 2-opt improvement
     const degree = new Map(); const bump = v => degree.set(v, (degree.get(v) || 0) + 1);
     for(const { e } of inst){ bump(g.edges[e].a); bump(g.edges[e].b); }
-    const odd = [...degree].filter(([, d]) => d % 2).map(([v]) => v);
+    let odd = [...degree].filter(([, d]) => d % 2).map(([v]) => v);
+    // open route: an Euler path from the root needs odd degree exactly at the root and at the end. So the root flips its parity
+    // and one more node (-1, "the end") is free to every junction: whichever junction is left unpaired is where the day ends.
+    if(open){ odd = odd.includes(root) ? odd.filter(v => v !== root) : odd.concat([root]); if(odd.length) odd.push(-1); }
     if(odd.length){
       const k = odd.length, idx = new Map(odd.map((v, i) => [v, i]));
       const D = Array.from({ length:k }, () => new Float64Array(k).fill(Infinity));
-      const trees = odd.map(v => walkTree(g, v));
-      for(let i = 0; i < k; i++) for(let j = 0; j < k; j++) D[i][j] = trees[i].d[odd[j]];
+      const trees = odd.map(v => v < 0 ? null : walkTree(g, v));
+      for(let i = 0; i < k; i++) for(let j = 0; j < k; j++) D[i][j] = odd[i] < 0 || odd[j] < 0 ? (i === j ? Infinity : 0) : trees[i].d[odd[j]];
       const pairs = [];
       for(let i = 0; i < k; i++) for(let j = i + 1; j < k; j++) if(isFinite(D[i][j])) pairs.push([D[i][j], i, j]);
       pairs.sort((x, y) => x[0] - y[0]);
@@ -634,7 +640,7 @@
         }
       }
       for(let i = 0; i < k; i++){
-        const j = mate[i]; if(j < i) continue;
+        const j = mate[i]; if(j < i || odd[i] < 0 || odd[j] < 0) continue;   // paired with "the end": nothing to walk
         for(const e of pathFrom(trees[i], odd[j])) inst.push({ e, dead:true });
       }
     }
@@ -678,7 +684,9 @@
     }
     if(path.length) steps.push([path.length - 1, 'end', '']);
     const walked = circuit.filter(st => st.i >= 0).map(st => inst[st.i].e);   // edges in walking order (repeats = walked twice)
+    const lastStep = circuit[circuit.length - 1], endNode = lastStep ? lastStep.v : root;
     const res = { path, steps, root, length_m:Math.round(length), street_m:Math.round(street), edges:req.length, covered:used.reduce((s, x) => s + x, 0) === inst.length };
+    Object.defineProperty(res, 'endNode', { value:endNode, enumerable:false });
     Object.defineProperty(res, 'walked', { value:walked, enumerable:false });   // not saved with a route
     Object.defineProperty(res, 'transit', { value:{ n:path.length, ranges:transit }, enumerable:false });
     return res;
@@ -1422,14 +1430,17 @@
       : selectWithMust(g, start, flyers, opt.must);
     const total = sel.ids.reduce((s, i) => s + g.edges[i].len, 0), mbTotal = sel.mailboxes || 1;
     const w = e => 0.5 * e.len / (total || 1) + 0.5 * e.mb / mbTotal;
-    const N = n || 1, build = (parts, rootNode) => { const own = new Map(); parts.forEach((p, k) => p.forEach(e => own.set(e, k)));
+    // routes end where the last street is done (open), unless the caller needs a loop back to a parked car (opt.closed)
+    const open = !opt.closed;
+    const N = n || 1, build = (parts, rootNode, roots) => { const own = new Map(); parts.forEach((p, k) => p.forEach(e => own.set(e, k)));
       return parts.map((part, k) => {
-        const rr = planPart(g, part, start, rootNode, opt.walkTree), { walked, ...r } = rr;
+        const rr = planPart(g, part, start, roots ? roots[k] : rootNode, opt.walkTree, open), { walked, ...r } = rr;
         const boxes = []; let mb = 0; for(const i of part){ mb += g.edges[i].mb; for(const b of g.edges[i].boxes) boxes.push(b); }
         // metres walked on streets that another worker delivers (crossing his area); not saved with the route
         let foreign = 0; for(const e of walked || []){ const o = own.get(e); if(o != null && o !== k) foreign += g.edges[e].len; }
         const out = { idx:k, ...r, part, mailboxes:mb, boxes, minutes:routeMinutes(r.length_m, mb), transit:rr.transit };   // transit: for drawing only (not saved)
         Object.defineProperty(out, 'foreign_m', { value:Math.round(foreign), enumerable:false });
+        Object.defineProperty(out, 'endNode', { value:rr.endNode, enumerable:false });
         return out;
       }); };
     // Equal slices of the street length give unequal days: the walk to far villages and back is not in the weights.
@@ -1481,6 +1492,22 @@
         if(!better) break;
       }
     }
+    // open days of one worker, one after the other: day 1 starts at the worker's start, every next day starts where the day before
+    // ended if its streets begin within 400 m of there (walking on), otherwise at its own street nearest to that point (a jump).
+    // The order of the days: always the part nearest to where the walker is.
+    const buildDays = (parts, rootNode) => {
+      const left = parts.map((p, k) => k), out = []; let at = rootNode != null ? rootNode : startNode(g, start);
+      while(left.length){
+        const here = g.pts[at];
+        const near = k => { let best = -1, bd = Infinity; for(const e of parts[k]) for(const v of [g.edges[e].a, g.edges[e].b]){ const d = dist(here, g.pts[v]); if(d < bd){ bd = d; best = v; } } return { v:best, d:bd }; };
+        const cand = left.map(k => ({ k, ...near(k) })).sort((a, b) => a.d - b.d)[0];
+        left.splice(left.indexOf(cand.k), 1);
+        const root = out.length && cand.d > 400 ? cand.v : at;
+        const [r] = build([parts[cand.k]], null, [root]);
+        out.push(r); at = r.endNode != null ? r.endNode : root;
+      }
+      return out;
+    };
     // one worker needing more than a working day gets separate loops per day, all starting and ending at the same junction
     const hpd = opt.hoursPerDay || WORK_HOURS, maxDays = opt.days || 1;
     const dayInfo = r => ({ length_m:r.length_m, street_m:r.street_m, minutes:r.minutes, mailboxes:r.mailboxes });
@@ -1495,7 +1522,7 @@
         const raw = [partition(g, start, nd, part, w), ...balancedSplits(g, start, nd, part, 4), ...bandSplits(g, start, nd, part, w), ...centreSplits(g, nd, part, w, 4)];
         const cands = raw.flatMap(ps => { const t = tidyParts(g, ps); return [ps, t, balanceParts(g, t)]; });
         for(const ps of cands){
-          const nonempty = ps.filter(x => x.length), rs = build(nonempty, base.root);
+          const nonempty = ps.filter(x => x.length), rs = open ? buildDays(nonempty, base.root) : build(nonempty, base.root);
           if(rs.length < 2) continue;
           const mx = Math.max(...rs.map(r => r.minutes)), mn = Math.min(...rs.map(r => r.minutes));
           const overflow = opt.compact ? Math.max(0, mx - hpd * 60) : 0;
@@ -1507,8 +1534,12 @@
       if(!best) return { ...base, days:[{ i0:0, i1:Math.max(0, base.path.length - 1), ...dayInfo(base) }] };
       const path = [], steps = [], boxes = [], days = [];
       for(const d of best.rs){
-        const off = path.length ? path.length - 1 : 0, i0 = off;
-        for(const q of (path.length ? d.path.slice(1) : d.path)) path.push(q);
+        // closed days all begin at the same junction; open days begin where the day before ended or – a part further away – with
+        // a jump [lat, lng, 1] (the walker comes there by bus / train, no street drawn in between)
+        const same = path.length && d.path.length && dist(path[path.length - 1], d.path[0]) < 1;
+        const off = same || !path.length ? Math.max(0, path.length - 1) : path.length, i0 = off;
+        if(same || !path.length) for(const q of (path.length ? d.path.slice(1) : d.path)) path.push(q);
+        else d.path.forEach((q, j) => path.push(j === 0 ? [q[0], q[1], 1] : q));
         for(const st of d.steps) steps.push([off + st[0], st[1], st[2]]);
         for(const b of d.boxes) boxes.push(b);
         days.push({ i0, i1:path.length - 1, ...dayInfo(d) });

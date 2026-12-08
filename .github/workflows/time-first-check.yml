@@ -63,6 +63,7 @@ jobs:
       - run: npm ci
         working-directory: worker
       - run: node test/routing-quality.mjs
+      - run: node test/open-routes.mjs   # routes end where the last street is (08.12.2026)
       - run: node test/nearfirst-overlap.mjs
       - run: node test/nearfirst-zone-boundary.mjs
       - name: Replay pinned Leipheim snapshot without network
