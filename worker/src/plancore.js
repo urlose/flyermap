@@ -57,6 +57,7 @@ export function createPlanService(cache){
   const SEQ_MIN = 150;   // nearest-first sharing: a town is not visited for fewer flyers than this (places the APP picks; unchanged)
   const CHOSEN_MIN = 30;   // a place the admin confirmed himself (side.cid, from the census suggestions): planned from this many flyers on
   const TRAVEL_MIN = 30, EMPTY_GAP = 1000, EMPTY_GAP_BIKE = 600;   // with a bike, a shorter empty road is already worth riding   // bus ride counted for packing; > 1 km without mailboxes on the way → bus
+  const baseName = s => String(s || '').replace(/\s*\(\d+\)\s*$/, '').trim().toLowerCase();   // "Welz (Linnich) (2)" -> "welz (linnich)"
   const segLen = (a, b) => { const k = Math.cos(a[0] * Math.PI / 180); return 111320 * Math.hypot(b[0] - a[0], (b[1] - a[1]) * k); };
   // items: { min, far? } → n bins. Far places first, each to a DIFFERENT worker while there are workers left (fair: everybody
   // travels at most once); then the rest largest first into the emptiest bin
@@ -749,6 +750,14 @@ export function createPlanService(cache){
       const askH=+budget.hours>0?+budget.hours*60:null, limH=askH!=null?Math.min(askH,teamCap):teamCap;
       const limF=+budget.maxFlyers>0?Math.round(+budget.maxFlyers):Infinity;
       const limMin=budget.driveMin!=null&&budget.driveMin!==''?driveMin(budget.driveMin):null;
+      // 10.12.2026 (Asad, Linnich): the admin picks the villages himself in the route step. Taken out: never planned.
+      // Added by hand: planned right after the main town, before every village the planner found itself.
+      const dropped=(budget.dropPlaces||[]).filter(x=>x&&(x.name||x.cid||Number.isFinite(+x.lat)));
+      const isDropped=x=>dropped.some(y=>(y.cid!=null&&x.cid!=null&&String(y.cid)===String(x.cid))||(y.name&&x.name&&baseName(y.name)===baseName(x.name))||
+        (Number.isFinite(+y.lat)&&Number.isFinite(+x.lat)&&segLen([+y.lat,+y.lng],[+x.lat,+x.lng])<600));
+      const wanted=(side||[]).filter(c=>c&&!c.auto&&Number.isFinite(+c.lat));
+      const isWanted=a=>a.manual||(!a.isMain&&wanted.some(c=>(c.cid!=null&&a.cand?.cid!=null&&String(c.cid)===String(a.cand.cid))||
+        (c.name&&a.name&&baseName(c.name)===baseName(a.name))||segLen([+c.lat,+c.lng],a.st)<800));
       const gapM=+budget.outlierM>0?+budget.outlierM:850, perKm=Number.isFinite(+budget.outlierPerKm)&&budget.outlierPerKm!==''&&budget.outlierPerKm!=null?Math.max(0,+budget.outlierPerKm):3;
       const manualRide=+budget.travelMin>0?+budget.travelMin:null;
       const keep=budget._capKeep||null;
@@ -789,7 +798,8 @@ export function createPlanService(cache){
         for(const a of walkingAreas.areas){
           const place=a.place, placeId=place&&(place.id||place.cid), name=a.isMain ? mainName||'' : areaLabel(place?.name,a.start);
           const cand={cid:placeId,households:place?.households,min:minOf(a.start)??estimate(start,a.start).min};
-          addArea({name,st:a.start,isMain:a.isMain,village:!a.isMain,cand,placeId:a},a.graph);
+          // a village the admin took out (10.12.2026): no area – its cells still count as covered, so it is not loaded again below
+          if(a.isMain||!isDropped({name,cid:placeId,lat:a.start[0],lng:a.start[1]}))addArea({name,st:a.start,isMain:a.isMain,village:!a.isMain,cand,placeId:a},a.graph);
           if(!place)continue;
           let cells=overlap.get(place);
           if(!cells){ cells=new Set(); overlap.set(place,cells); }
@@ -821,6 +831,7 @@ export function createPlanService(cache){
             const v=minOf(unlaea(cells[k]*100+50,cells[k+1]*100+50));
             if(v!=null&&(m==null||v<m))m=v;
           }
+          if(isDropped({name:x.name,cid:x.id||x.cid,lat:x.lat,lng:x.lng}))continue;
           if(m!=null&&(limMin==null||m<=limMin))cands.push({...x,cid:x.id||x.cid,min:m});
         }
         cands.sort((a,b)=>a.min-b.min);
@@ -856,7 +867,7 @@ export function createPlanService(cache){
         // 01.12.2026 (Asad, Linnich): places WHOLE, one after the other – the main town first, then the places nearest by car (their
         // nearest street); inside a place by walking distance from where it is entered. Before: all streets of all places in 1-minute
         // rings by car – every village got only its near edge (Boslar one street, Gevenich nearly nothing, a long street left out).
-        const reach=new Map(); for(const it of items){ const a=areas[it.ai], v=a.isMain?-1:it.min; if(!reach.has(it.ai)||v<reach.get(it.ai))reach.set(it.ai,v); }
+        const reach=new Map(); for(const it of items){ const a=areas[it.ai], v=a.isMain?-1:isWanted(a)?-.5:it.min; if(!reach.has(it.ai)||v<reach.get(it.ai))reach.set(it.ai,v); }
         items.sort((x,y)=>reach.get(x.ai)-reach.get(y.ai)||x.ai-y.ai||x.dist-y.dist||x.min-y.min);
         return {areas,items,skippedMb,failed};
       }

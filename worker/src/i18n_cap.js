@@ -81,3 +81,10 @@ Object.assign(T.en, {
   budgetModeAuto:'Automatic', budgetAutoHint:'Walk the nearby streets. Use a car for farther areas when it saves time. The drive-time limit applies to the area reached by car.',
   budgetAutoWalk:'Automatic: this order can be completed on foot.', budgetAutoMixed:'Automatic: {n} car trip(s) planned.'
 });
+// Texts: villages of a drive-time plan, chosen by the admin (10.12.2026)
+Object.assign(T.de, { plTitle:'Orte im Plan', plHint:'Mit ✕ nimmst du ein Dorf heraus, mit „Ort hinzufügen“ kommt eins dazu. Hinzugefügte Orte werden direkt nach dem Hauptort geplant. Die Route wird sofort neu berechnet.',
+  plMain:'Hauptort', plVillage:'{min} Min. Fahrt · ≈ {hh} Haushalte', plDrop:'Herausnehmen', plDropped:'Herausgenommen', plOut:'wird nicht geplant', plBack:'Wieder aufnehmen' });
+Object.assign(T.ru, { plTitle:'Места в плане', plHint:'✕ — убрать деревню, «Добавить место» — добавить. Добавленные места планируются сразу после главного города. Маршрут пересчитывается сразу.',
+  plMain:'Главный город', plVillage:'{min} мин. езды · ≈ {hh} домохозяйств', plDrop:'Убрать', plDropped:'Убраны', plOut:'не планируется', plBack:'Вернуть' });
+Object.assign(T.en, { plTitle:'Places in the plan', plHint:'✕ takes a village out, “Add place” adds one. Added places are planned right after the main town. The route is recalculated at once.',
+  plMain:'Main town', plVillage:'{min} min drive · ≈ {hh} households', plDrop:'Take out', plDropped:'Taken out', plOut:'not planned', plBack:'Take back in' });

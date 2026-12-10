@@ -1158,7 +1158,8 @@ function viewCreate(edit){
   if(tkE && Array.isArray(tkE.must_areas)) d.must = tkE.must_areas.map(mArea).filter(a => a.p.length > 2);
   if(tkE && Array.isArray(tkE.work_area) && tkE.work_area.length > 2) d.zone = tkE.work_area;
   if(tkE) Object.assign(d, { flyers:tkE.flyers || 5000, hours:+tkE.work_hours || 7, quota:tkE.quota_m30 || 2000, days:tkE.work_days || 2, n:Math.max(1, edit.plans.length), nAuto:false });
-  d.side = tkE && Array.isArray(tkE.side_towns) ? tkE.side_towns : [];
+  // saved order: places the admin took out of a drive-time plan are kept in side_towns with drop:true (10.12.2026)
+  { const st = tkE && Array.isArray(tkE.side_towns) ? tkE.side_towns : []; d.side = st.filter(x => !x.drop); d.dropPlaces = st.filter(x => x.drop).map(x => ({ name:x.name, cid:x.cid, lat:x.lat, lng:x.lng })); }
   d.autoPicked = !!tkE; // one automatic initial proposal; never override subsequent admin edits
   // time-budget mode ("Maximum Flyer für die Arbeitszeit"): the order remembers it in days[0].budget_h of its plans (no database column)
   { const bh = tkE && (edit.plans || []).map(p => p.days && p.days[0] && +p.days[0].budget_h).find(x => x > 0); const bt = tkE && (edit.plans || []).map(p => p.days && p.days[0] && p.days[0].budget_tol).find(x => x != null); const strategy = tkE && (edit.plans || []).map(p => p.days && p.days[0] && p.days[0].budget_strategy).find(Boolean); const travelMin = tkE && (edit.plans || []).map(p => p.days && p.days[0] && +p.days[0].budget_travel_min).find(x => x > 0); const car=!!(tkE && (edit.plans || []).some(p => p.days && p.days[0] && p.days[0].budget_car)); d.budget = { on:tkE ? !!bh : true, hours:bh || 32, tol:bt != null ? Math.round(+bt * 100) : 5, travelMin:travelMin || null, car, strategy:strategy || (tkE ? 'density' : 'near-first') }; }
@@ -1373,7 +1374,7 @@ function viewCreate(edit){
   const outsideManual = () => d.start && (manualOutsideCircle(startArr(), circleKm(), d.side, d.must, d.zone) || !!d.plan?.budget?.manualOutside);
   const errText2 = e => /abort|overpass|fetch/i.test((e && e.message) || '') ? t('mapSlow') : ((e && e.message) || 'net');
   async function setStart(lat, lng, fromClick){
-    const tok = ++d.token; d.start = { lat, lng }; d.sugT = null; sugFlow.reset(); sugHl.clear(); d.keepView = !!fromClick && circleKm() == null;
+    const tok = ++d.token; d.start = { lat, lng }; d.dropPlaces = []; d.sugT = null; sugFlow.reset(); sugHl.clear(); d.keepView = !!fromClick && circleKm() == null;
     if(d.budget.gridFor === 'saved') d.budget.gridFor = d.start ? d.start.lat.toFixed(5) + ',' + d.start.lng.toFixed(5) : null;   // reopened order: the saved area belongs to its start   // circular mode initially frames its whole boundary
     d.pick = false; updPick();
     d.loaded = false; d.busy = false; d.plan = null; d.err = null; d.assign = {};
@@ -1405,7 +1406,7 @@ function viewCreate(edit){
     const mode = autoOn() ? t('budgetModeAuto') : walkOn() ? t('budgetModeWalk') : driveOn() ? t('budgetModeCar') : '';
     const tok = ++d.token, pr = progress(tok, mode);
     let res = null;
-    try{ res = await planEngine().run('plan', { fixedNear:!tkE, exclude:d.exclude.map(x => x.m), start:startArr(), flyers:d.flyers, n:d.n, days:d.days, hours:d.hours, quota:Math.max(200, Math.round(+saved.quota || NEW_QUOTA)), bike:d.bike, travel:d.travel, split:d.split, exact:d.exact, mainAll:d.mainAll, cores:d.cores && (d.travel === 'car' || d.travel === 'zones'), mainName:mainCity() || '', together:d.cores && d.travel === 'car' && d.together, first:d.cores && d.travel === 'car' ? d.first : null, near:d.side.length > 0 && d.side.every(x => x.auto), budget:d.budget && d.budget.on && d.travel === 'zones' ? { hours:+d.budget.hours || 32, tolerance:(+d.budget.tol >= 0 ? +d.budget.tol : 5) / 100, strategy:d.budget.strategy, travelMin:d.budget.travelMin, car:d.budget.car, radiusKm:circleKm(), ...(walkOn() ? { mode:'walk', maxFlyers:d.budget.maxFlyers } : {}), ...(roadModeOn() ? { mode:d.budget.mode, placeLabel:t('sugUnnamed', { km:'{km}' }), driveMin:d.budget.driveMin, maxFlyers:d.budget.maxFlyers, outlierM:d.budget.outlierM, outlierPerKm:d.budget.outlierPerKm, ...(d.budget.grid && d.budget.gridFor === (d.start ? d.start.lat.toFixed(5) + ',' + d.start.lng.toFixed(5) : '') ? { _grid:d.budget.grid } : {}) } : {}), ...(capOn() ? { cap:{ target:d.budget.cap, places:(d.capPlaces || []).map(x => ({ id:x.id, lat:x.lat, lng:x.lng, cells:x.cells })) } } : {}) } : null, must:d.must, zone:d.zone, side:d.side.map(x => ({ name:x.name, lat:x.lat, lng:x.lng, flyers:x.flyers, zone:x.p && x.p.length > 2 ? x.p : null, all:!!x.all, ...(x.cid ? { cid:x.cid } : {}), auto:!!x.auto })) }, pr.stage); }
+    try{ res = await planEngine().run('plan', { fixedNear:!tkE, exclude:d.exclude.map(x => x.m), start:startArr(), flyers:d.flyers, n:d.n, days:d.days, hours:d.hours, quota:Math.max(200, Math.round(+saved.quota || NEW_QUOTA)), bike:d.bike, travel:d.travel, split:d.split, exact:d.exact, mainAll:d.mainAll, cores:d.cores && (d.travel === 'car' || d.travel === 'zones'), mainName:mainCity() || '', together:d.cores && d.travel === 'car' && d.together, first:d.cores && d.travel === 'car' ? d.first : null, near:d.side.length > 0 && d.side.every(x => x.auto), budget:d.budget && d.budget.on && d.travel === 'zones' ? { hours:+d.budget.hours || 32, tolerance:(+d.budget.tol >= 0 ? +d.budget.tol : 5) / 100, strategy:d.budget.strategy, travelMin:d.budget.travelMin, car:d.budget.car, radiusKm:circleKm(), ...(walkOn() ? { mode:'walk', maxFlyers:d.budget.maxFlyers } : {}), ...(roadModeOn() ? { mode:d.budget.mode, dropPlaces:d.dropPlaces || [], placeLabel:t('sugUnnamed', { km:'{km}' }), driveMin:d.budget.driveMin, maxFlyers:d.budget.maxFlyers, outlierM:d.budget.outlierM, outlierPerKm:d.budget.outlierPerKm, ...(d.budget.grid && d.budget.gridFor === (d.start ? d.start.lat.toFixed(5) + ',' + d.start.lng.toFixed(5) : '') ? { _grid:d.budget.grid } : {}) } : {}), ...(capOn() ? { cap:{ target:d.budget.cap, places:(d.capPlaces || []).map(x => ({ id:x.id, lat:x.lat, lng:x.lng, cells:x.cells })) } } : {}) } : null, must:d.must, zone:d.zone, side:d.side.map(x => ({ name:x.name, lat:x.lat, lng:x.lng, flyers:x.flyers, zone:x.p && x.p.length > 2 ? x.p : null, all:!!x.all, ...(x.cid ? { cid:x.cid } : {}), auto:!!x.auto })) }, pr.stage); }
     catch(e){ pr.stop(); if(tok !== d.token || !alive()) return; d.err = errText2(e); d.busy = false; toast(t('streetsFail', { e:d.err })); renderSheet(); return; }
     pr.stop();
     if(tok !== d.token || !alive() || !res || res.skipped) return;
@@ -1416,7 +1417,7 @@ function viewCreate(edit){
     draw(); renderSheet();
     resolveDriveNames(d.plan, tok).catch(() => {});
     // Phase 1 (16.11.2026): never add places by itself – too few mailboxes only leads to suggestions the admin may add
-    if(!tkE && !d.zone && !d.mainAll) findSuggestions(); // browse nearby towns even when the flyer target is covered
+    if((!tkE || roadModeOn()) && !d.zone && !d.mainAll) findSuggestions(); // browse nearby towns even when the flyer target is covered (drive-time plans: also for a saved order)
   }
   // Suggestions for more places (census, Phase 2A) – shown in step "Route", added only by the admin ("Ort hinzufügen").
   // Kept apart from d.side (the confirmed places) in d.sugT. The census window around the ORIGINAL start is loaded once per
@@ -1634,23 +1635,46 @@ function viewCreate(edit){
         <label class="chosen-qty"><span>${esc(t('flyersCount'))}</span><input type="number" min="30" max="100000" step="10" data-scnt="${k}" value="${Math.max(30, count)}" aria-label="${esc(t('flyersCount') + ': ' + x.name)}"></label>
         <button class="chosen-remove" type="button" data-srm="${k}" title="${esc(t('del') + ': ' + x.name)}" aria-label="${esc(t('del') + ': ' + x.name)}">✕</button>
       </div>`; }).join('')}</div>` : '';
-    const covBlock = () => {
-      if(!covShown()) return '';
-      const c = coverage(d.flyers, p.mailboxes), apart = placesApart(d.start, d.side);
-      const noRoute = x => !!(p.zones && p.split && p.split.some(sp => sp.name === x.name) && !(p.routes || []).some(r => r.place === x.name || (r.parts || []).some(z => z.place === x.name)));   // the planner skips a place with < 150 flyers ("not worth the trip"): no route, no change of the numbers
-      const sideList = d.side.length ? `<div class="cov-side"><b>${esc(t('covChosen'))}</b>${chosenRows(noRoute)}${d.side.some(noRoute) ? `<p class="small warn cov-noroute">${esc(t('sideNoRoute'))}</p>` : ''}</div>` : '';
+    // nearby places to add (census) – the flyer-target check and the drive-time plan's village list share it
+    const sugListHtml = (missing, hide = () => false, saved = false) => {
       const sg = d.sugT && d.sugT.key === sugKey() ? d.sugT : null;
       const f1 = v => String(v).replace('.', ',');
       const sugRow = (x, i) => `<div class="sug-row" data-srow="${i}"><div class="grow"><button class="sug-name" data-sfocus="${i}" title="${esc(t('sugFocusT'))}" aria-label="${esc(t('sugFocusT') + ': ' + (x.name || t('sugUnnamed', { km:f1(x.km) })))}"><b>${esc(x.name || t('sugUnnamed', { km:f1(x.km) }))}</b></button>
             <span class="small muted">${esc(t('sugLine', { hh:fmtN(x.households), km:f1(x.km) }))}</span>
             <span class="small muted">${esc(t(x.adjacent ? 'sugGapAdj' : 'sugGap', { km:f1(x.gapKm), to:x.gapTo || t('sugGapStart') }))}</span>
             <span class="small sug-not">${esc(t('sugNotYet'))}${x.small ? ' · ' + esc(t('sugSmall')) : ''}</span></div><button class="btn ghost small" data-sadd="${i}">${ICONS.plus}<span>${esc(t('sugAdd'))}</span></button></div>`;
-      const sugList = !tkE && !d.zone ? `<div class="cov-sug"><h4>${ICONS.pin}${esc(t('sugTitle'))}</h4>
+      return (!tkE || saved) && !d.zone ? `<div class="cov-sug"><h4>${ICONS.pin}${esc(t('sugTitle'))}</h4>
           <label class="small muted sug-km">${esc(t('sugMaxKm'))} <select id="sugKm" aria-label="${esc(t('sugMaxKm'))}">${[5, 10, 15, 20, 30].map(k => `<option value="${k}"${k === d.maxKm ? ' selected' : ''}>${k} km</option>`).join('')}</select></label>
           ${!sg || sg.loading ? `<p class="small muted">${esc(t('sugLoading'))}</p>` : sg.failed ? `<p class="small err">${esc(t('sugFailed'))}</p>` : !sg.list.length ? `<p class="small muted">${esc(t('sugNone', { km:d.maxKm }))}</p>`
-          : sg.list.slice(0, sg.shown).map(sugRow).join('') + (sg.shown < sg.list.length ? `<button class="btn ghost small" id="sugMore">${esc(t('sugMore', { n:sg.list.length - sg.shown }))}</button>` : '')
-            + (sg.hh < c.missing ? `<p class="small warn">${esc(t('sugShort', { n:sg.list.length, km:d.maxKm, hh:fmtN(sg.hh), miss:fmtN(c.missing) }))}</p>` : '')}
+          : sg.list.slice(0, sg.shown).map((x, i) => hide(x) ? '' : sugRow(x, i)).join('') + (sg.shown < sg.list.length ? `<button class="btn ghost small" id="sugMore">${esc(t('sugMore', { n:sg.list.length - sg.shown }))}</button>` : '')
+            + (missing > 0 && sg.hh < missing ? `<p class="small warn">${esc(t('sugShort', { n:sg.list.length, km:d.maxKm, hh:fmtN(sg.hh), miss:fmtN(missing) }))}</p>` : '')}
           <p class="small muted" style="margin:6px 0 0">${esc(t('sugHint'))}</p><p class="small muted" style="margin:4px 0 0">${esc(t('sugHh'))} ${esc(t('sugHlNote'))}</p></div>` : '';
+    };
+    // 10.12.2026 (Asad, Linnich): drive-time plan – the villages the planner took, each with ✕ to take it out; places taken out
+    // (back with ↩); places added by hand; nearby places to add. Taken out / added: the plan is calculated again at once.
+    const samePlace = (a, b) => !!(a && b && ((a.cid != null && b.cid != null && String(a.cid) === String(b.cid))
+      || (a.name && b.name && String(a.name).replace(/\s*\(\d+\)\s*$/, '') === String(b.name).replace(/\s*\(\d+\)\s*$/, ''))
+      || (Number.isFinite(+a.lat) && Number.isFinite(+b.lat) && hav(+a.lat, +a.lng, +b.lat, +b.lng) < 700)));
+    const placesBlock = () => {
+      if(!p || !p.budget || !p.budget.drive) return '';
+      const drop = d.dropPlaces || [], vs = (p.budget.drive.villages || []).filter(v => !d.side.some(x => samePlace(x, v)));
+      const row = (name, sub, btn) => `<div class="chosen-row"><div class="chosen-info"><b>${esc(name)}</b><span>${esc(sub)}</span></div>${btn}</div>`;
+      const rm = (attr, k, name, sign, title) => `<button class="chosen-remove" type="button" ${attr}="${k}" title="${esc(title + ': ' + name)}" aria-label="${esc(title + ': ' + name)}">${sign}</button>`;
+      const taken = row(mainCity() || t('capMain'), t('plMain'), '') + vs.map((v, k) => row(v.name, t('plVillage', { min:v.min, hh:fmtN(v.households || 0) }), rm('data-vdrop', k, v.name, '✕', t('plDrop')))).join('');
+      const hide = x => vs.some(v => samePlace(v, { ...x, cid:x.id })) || d.side.some(y => samePlace(y, { ...x, cid:x.id })) || drop.some(y => samePlace(y, { ...x, cid:x.id }));
+      return `<div class="cov ok" id="plBox" role="status"><div class="cov-h">${ICONS.pin}<b>${esc(t('plTitle'))}</b></div>
+        <p class="small muted" style="margin:4px 0 6px">${esc(t('plHint'))}</p>
+        <div class="chosen-places">${taken}</div>
+        ${d.side.length ? `<div class="cov-side"><b>${esc(t('covChosen'))}</b>${chosenRows()}</div>` : ''}
+        ${drop.length ? `<div class="cov-side"><b>${esc(t('plDropped'))}</b><div class="chosen-places">${drop.map((x, k) => row(x.name || '–', t('plOut'), rm('data-vback', k, x.name || '', '↩', t('plBack')))).join('')}</div></div>` : ''}
+        ${sugListHtml(0, hide, true)}</div>`;
+    };
+    const covBlock = () => {
+      if(!covShown()) return '';
+      const c = coverage(d.flyers, p.mailboxes), apart = placesApart(d.start, d.side);
+      const noRoute = x => !!(p.zones && p.split && p.split.some(sp => sp.name === x.name) && !(p.routes || []).some(r => r.place === x.name || (r.parts || []).some(z => z.place === x.name)));   // the planner skips a place with < 150 flyers ("not worth the trip"): no route, no change of the numbers
+      const sideList = d.side.length ? `<div class="cov-side"><b>${esc(t('covChosen'))}</b>${chosenRows(noRoute)}${d.side.some(noRoute) ? `<p class="small warn cov-noroute">${esc(t('sideNoRoute'))}</p>` : ''}</div>` : '';
+      const sugList = sugListHtml(c.missing);
       return `<div class="cov ${c.ok ? 'ok' : 'short'}" role="status">
         <div class="cov-h">${c.ok ? ICONS.circleCheck : ICONS.alert}<b>${esc(c.ok ? t('covOk') : t('covShort'))}</b></div>
         <div class="cov-n"><div><span>${esc(t('covWant'))}</span><b>${fmtN(c.want)}</b></div><div><span>${esc(t('covHave'))}</span><b>≈ ${fmtN(c.have)}</b></div><div><span>${esc(t('covMissing'))}</span><b>${c.missing ? '≈ ' + fmtN(c.missing) : '0'}</b></div></div>
@@ -1740,7 +1764,7 @@ ${d.budget.on && d.budget.strategy === 'near-first' ? '' : `      <label class="
       ${p && d.mainAll ? `<div class="hint">${esc(t('mainAllNote', { city:mainCity(), mb:fmtN(Math.round(p.mailboxes)) }))}</div>`
         : p && p.eco && !d.exact ? `<div class="hint">${esc(t('ecoNote', { used:fmtN(Math.round(p.mailboxes)), asked:fmtN(d.flyers) }))} <button class="link" id="cExact">${esc(t('exactBtn', { f:fmtN(d.flyers) }))}</button></div>`
         : p && d.exact && !tkE && !p.budget ? `<p class="small muted" style="margin:6px 0 0">${esc(t('exactOn', { f:fmtN(d.flyers) }))}</p>` : ''}
-      ${d.budget.on && d.budget.strategy === 'near-first' ? '' : covBlock()}
+      ${d.budget.on && d.budget.strategy === 'near-first' ? (roadModeOn() ? placesBlock() : '') : covBlock()}
       ${p && oneDay ? `<div class="hint">${esc(t('oneDayHint', { h:fmtHm(totMin) }))} <button class="link" id="cOneDay">${esc(t('applySug'))}</button></div>` : p && d.sug && d.sug !== d.n ? `<div class="hint">${esc(t('sugWorkers', { n:d.sug, d:d.days }))} <button class="link" id="cSug">${esc(t('applySug'))}</button></div>` : ''}
       ${p && p.cores && p.cores.length ? `<div class="hint">${esc(t('coresSum', { n:p.cores.length, mb:fmtN(p.mailboxes) }))}<br><span class="small">${esc(p.cores.map(c => c.name + ' ' + fmtN(c.mb)).join(' · '))}</span></div>` : ''}
       ${planBlock()}
@@ -1906,6 +1930,9 @@ ${d.budget.on && d.budget.strategy === 'near-first' ? '' : `      <label class="
     Object.values(towns).forEach(x => x.bind());
     if(addrSf){ addrSf.bind(); const ai = $('#cAddr'); if(ai && d.place) ai.value = d.place.name + (d.place.sub ? ', ' + d.place.sub : ''); }
     bindStudio();
+    document.querySelectorAll('[data-vdrop]').forEach(b => b.onclick = () => { const v = ((d.plan && d.plan.budget && d.plan.budget.drive && d.plan.budget.drive.villages) || []).filter(v => !d.side.some(x => samePlace(x, v)))[+b.dataset.vdrop]; if(!v) return;
+      saved = keep(); d.dropPlaces = [...(d.dropPlaces || []), { name:v.name, cid:v.cid, lat:v.lat, lng:v.lng }]; sugHl.clear(); d.dirty = true; recompute(); });
+    document.querySelectorAll('[data-vback]').forEach(b => b.onclick = () => { saved = keep(); d.dropPlaces = (d.dropPlaces || []).filter((_, k) => k !== +b.dataset.vback); d.dirty = true; recompute(); });
     document.querySelectorAll('[data-srm]').forEach(b => b.onclick = () => { saved = keep(); d.side.splice(+b.dataset.srm, 1); sugHl.clear(); d.autoPicked = true; recompute(); });
     document.querySelectorAll('[data-scnt]').forEach(input => input.onchange = () => {
       const x = d.side[+input.dataset.scnt], n = Math.round(+input.value);
@@ -1961,7 +1988,7 @@ ${d.budget.on && d.budget.strategy === 'near-first' ? '' : `      <label class="
       const dbBoxes = savedMailboxCounts(pl.routes);
       if(pl.split){ const by = new Map(pl.split.filter(x => x.name).map(x => [x.name, x.flyers])); d.must.forEach(a => { if(by.has(a.name)) a.n = by.get(a.name); }); d.side.forEach(x => { if(by.has(x.name)) x.flyers = by.get(x.name); }); }
       const row = { title:withCity(title, cityN), city_name:cityN, district:(d.place && d.place.district) || (tkE && tkE.district) || null, start_lat:d.start.lat, start_lng:d.start.lng,
-        walk_minutes:15, zone_polygon:pl.zone, must_areas:d.must.length ? d.must.map(a => ({ p:a.p, n:a.n, name:a.name || undefined, c:a.c })) : null, side_towns:d.side.length ? d.side : null, bike:d.travel !== 'bus', travel:d.travel, split:d.split, cores:!!(d.cores && (d.travel === 'car' || d.travel === 'zones')), together:!!(d.cores && d.travel === 'car' && d.together), first_place:d.cores && d.travel === 'car' && d.first && d.side.some(x => x.name === d.first) ? d.first : null, work_area:d.zone || null, work_date:date, deadline, notes:(saved.notes || '').trim() || null, street_m:d.streetM ? Math.round(d.streetM) : null,
+        walk_minutes:15, zone_polygon:pl.zone, must_areas:d.must.length ? d.must.map(a => ({ p:a.p, n:a.n, name:a.name || undefined, c:a.c })) : null, side_towns:d.side.length || (d.dropPlaces || []).length ? [...d.side, ...(d.dropPlaces || []).map(x => ({ ...x, drop:true, flyers:0 }))] : null, bike:d.travel !== 'bus', travel:d.travel, split:d.split, cores:!!(d.cores && (d.travel === 'car' || d.travel === 'zones')), together:!!(d.cores && d.travel === 'car' && d.together), first_place:d.cores && d.travel === 'car' && d.first && d.side.some(x => x.name === d.first) ? d.first : null, work_area:d.zone || null, work_date:date, deadline, notes:(saved.notes || '').trim() || null, street_m:d.streetM ? Math.round(d.streetM) : null,
         flyers:pl && (d.mainAll || (pl.eco && !d.exact) || (pl.cores && pl.mailboxes < d.flyers) || (pl.budget && !pl.budget.fixed)) ? dbBoxes.total : d.flyers, quota_m30:quota, no_quota:saved.noQuota != null ? !!saved.noQuota : d.travel === 'car', work_days:d.days, work_hours:d.hours, est_mailboxes:dbBoxes.total, route_m:Math.round(pl.routes.reduce((s, r) => s + (r.length_m || 0), 0)) };
       let tk, old = null, savedAtomically = false;
       if(tkE){
@@ -2155,7 +2182,7 @@ async function viewTask(id){
         ${routeM ? ov(t('dist2'), esc(fmtDist(routeM)), '') : ''}
         ${tk.quota_m30 ? ov(t('quotaInfo'), `${fmtN(tk.quota_m30)} m / 30 ${esc(t('min'))}`, '') : ''}
         ${((tk.travel && tk.travel !== 'bus') || tk.bike) && tk.travel !== 'zones' ? ov(t('travelLbl'), esc(t('travel_' + (tk.travel || 'bike'))), '') : ''}
-        ${(tk.side_towns || []).length ? ov(t('sideTitle'), esc(tk.side_towns.map(x => x.name + ' (' + fmtN(x.flyers) + ')').join(', ')), '', 'ov-wide') : ''}
+        ${(tk.side_towns || []).some(x => !x.drop) ? ov(t('sideTitle'), esc(tk.side_towns.filter(x => !x.drop).map(x => x.name + ' (' + fmtN(x.flyers) + ')').join(', ')), '', 'ov-wide') : ''}
         ${(tk.must_areas || []).length ? ov(t('mustTitle'), esc(tk.must_areas.map((a, k) => mName(mArea(a), k) + (mArea(a).n ? ' (' + fmtN(mArea(a).n) + ')' : '')).join(', ')), '', 'ov-wide') : ''}
         <div class="ov-t ov-wide" id="tZen" style="display:none"><span>${esc(t('zLabel'))}</span><b id="tZenB"></b><small>${esc(t('zHint'))}</small></div>
         ${tk.notes ? ov(t('note'), esc(tk.notes), '', 'ov-wide ov-text') : ''}
