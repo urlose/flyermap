@@ -835,12 +835,15 @@ export function createPlanService(cache){
           if(m!=null&&(limMin==null||m<=limMin))cands.push({...x,cid:x.id||x.cid,min:m});
         }
         cands.sort((a,b)=>a.min-b.min);
-        const loadedMb=()=>areas.reduce((s,a)=>s+a.g.edges.reduce((t,e)=>t+(+e.mb||0),0),0);
+        // 11.12.2026 (Linnich): only the streets NEARER by car than the next village count as "enough loaded". Before, the whole
+        // walking map (9 km, with Hückelhoven and Jülich) counted – so villages missing from it (Floßdorf, Gevenich, Rurich: cut off,
+        // their only link is a country road nobody walks) were never loaded, and far villages were planned instead.
+        const loadedMb=(upTo=Infinity)=>areas.reduce((s,a)=>s+(a.isMain||a.manual||(a.cand?.min??Infinity)<=upTo?a.g.edges.reduce((t,e)=>t+(+e.mb||0),0):0),0);
         const wantMb=Math.min(limF,limH/60*260)*1.25;   // enough streets loaded for the hours / flyers (≈ 260 mailboxes per hour at most)
         const failed=[];
         for(const c of cands.slice(0,20)){
           if(stale())return {skipped:true};
-          if(!budget._villages&&loadedMb()>=wantMb)break;
+          if(!budget._villages&&loadedMb(c.min)>=wantMb)break;
           try{
             const g0=await sideGraph({lat:c.lat,lng:c.lng,loadFor:Math.max(1500,Math.round((c.households||500)*1.3))},stage,stale);
             if(stale())return {skipped:true};
