@@ -91,3 +91,6 @@ Object.assign(T.en, { plTitle:'Places in the plan', plHint:'✕ takes a village 
 Object.assign(T.de, { plNoWalk:'kein Fußweg vom Hauptort, nur Landstraße – Anfahrt mit dem Auto', plNoWalkShort:'kein Fußweg' });
 Object.assign(T.ru, { plNoWalk:'нет пешей дороги от города, только шоссе – доезд на машине', plNoWalkShort:'нет пешей дороги' });
 Object.assign(T.en, { plNoWalk:'no footpath from the main town, only a country road – go by car', plNoWalkShort:'no footpath' });
+Object.assign(T.de, { plSearch:'Dorf suchen und hinzufügen' });
+Object.assign(T.ru, { plSearch:'Найти и добавить деревню' });
+Object.assign(T.en, { plSearch:'Search and add a village' });

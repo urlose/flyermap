@@ -1658,12 +1658,17 @@ function viewCreate(edit){
     const samePlace = (a, b) => !!(a && b && ((a.cid != null && b.cid != null && String(a.cid) === String(b.cid))
       || (a.name && b.name && String(a.name).replace(/\s*\(\d+\)\s*$/, '') === String(b.name).replace(/\s*\(\d+\)\s*$/, ''))
       || (Number.isFinite(+a.lat) && Number.isFinite(+b.lat) && hav(+a.lat, +a.lng, +b.lat, +b.lng) < 700)));
+    // the villages of the plan: drive-time plan → its village list; walking plan (automatic mode, 11.12.2026) → its places by name
+    const plVillages = p => (p && p.budget && p.budget.drive ? p.budget.drive.villages || []
+      : ((p && p.split) || []).filter(x => x.name && x.name !== (mainCity() || '') && x.name !== (p.routes && p.routes[0] && p.routes[0].parts && p.routes[0].parts[0] && p.routes[0].parts[0].place))
+        .map(x => ({ name:x.name, households:x.flyers, min:null })))
+      .filter(v => !d.side.some(x => samePlace(x, v)));
     const placesBlock = () => {
-      if(!p || !p.budget || !p.budget.drive) return '';
-      const drop = d.dropPlaces || [], vs = (p.budget.drive.villages || []).filter(v => !d.side.some(x => samePlace(x, v)));
+      if(!p || !p.budget) return '';
+      const drop = d.dropPlaces || [], vs = plVillages(p);
       const row = (name, sub, btn) => `<div class="chosen-row"><div class="chosen-info"><b>${esc(name)}</b><span>${esc(sub)}</span></div>${btn}</div>`;
       const rm = (attr, k, name, sign, title) => `<button class="chosen-remove" type="button" ${attr}="${k}" title="${esc(title + ': ' + name)}" aria-label="${esc(title + ': ' + name)}">${sign}</button>`;
-      const taken = row(mainCity() || t('capMain'), t('plMain'), '') + vs.map((v, k) => row(v.name, t('plVillage', { min:v.min, hh:fmtN(v.households || 0) }) + (v.noWalk ? ' · 🚗 ' + t('plNoWalk') : ''), rm('data-vdrop', k, v.name, '✕', t('plDrop')))).join('');
+      const taken = row(mainCity() || t('capMain'), t('plMain'), '') + vs.map((v, k) => row(v.name, (v.min != null ? t('plVillage', { min:v.min, hh:fmtN(v.households || 0) }) : '≈ ' + fmtN(v.households || 0)) + (v.noWalk ? ' · 🚗 ' + t('plNoWalk') : ''), rm('data-vdrop', k, v.name, '✕', t('plDrop')))).join('');
       // hide a suggestion only when it is the SAME census place (id) – not because a planned village is near: Gevenich and Glimbach
       // lie 1 km apart, Gevenich was hidden behind Glimbach (11.12.2026)
       const same = (a, x) => a && x && ((a.cid != null && x.id != null && String(a.cid) === String(x.id)) || (a.name && x.name && String(a.name).replace(/\s*\(\d+\)\s*$/, '') === x.name));
@@ -1671,6 +1676,7 @@ function viewCreate(edit){
       return `<div class="cov ok" id="plBox" role="status"><div class="cov-h">${ICONS.pin}<b>${esc(t('plTitle'))}</b></div>
         <p class="small muted" style="margin:4px 0 6px">${esc(t('plHint'))}</p>
         <div class="chosen-places">${taken}</div>
+        ${d.start ? `<label class="f">${esc(t('plSearch'))}</label>${sfTown('cTown2').html}` : ''}
         ${d.side.length ? `<div class="cov-side"><b>${esc(t('covChosen'))}</b>${chosenRows()}</div>` : ''}
         ${drop.length ? `<div class="cov-side"><b>${esc(t('plDropped'))}</b><div class="chosen-places">${drop.map((x, k) => row(x.name || '–', t('plOut'), rm('data-vback', k, x.name || '', '↩', t('plBack')))).join('')}</div></div>` : ''}
         ${sugListHtml(0, hide, true)}</div>`;
@@ -1936,10 +1942,14 @@ ${d.budget.on && d.budget.strategy === 'near-first' ? '' : `      <label class="
     Object.values(towns).forEach(x => x.bind());
     if(addrSf){ addrSf.bind(); const ai = $('#cAddr'); if(ai && d.place) ai.value = d.place.name + (d.place.sub ? ', ' + d.place.sub : ''); }
     bindStudio();
-    document.querySelectorAll('[data-vdrop]').forEach(b => b.onclick = () => { const v = ((d.plan && d.plan.budget && d.plan.budget.drive && d.plan.budget.drive.villages) || []).filter(v => !d.side.some(x => samePlace(x, v)))[+b.dataset.vdrop]; if(!v) return;
+    document.querySelectorAll('[data-vdrop]').forEach(b => b.onclick = () => { const v = plVillages(d.plan)[+b.dataset.vdrop]; if(!v) return;
       saved = keep(); d.dropPlaces = [...(d.dropPlaces || []), { name:v.name, cid:v.cid, lat:v.lat, lng:v.lng }]; sugHl.clear(); d.dirty = true; recompute(); });
     document.querySelectorAll('[data-vback]').forEach(b => b.onclick = () => { saved = keep(); d.dropPlaces = (d.dropPlaces || []).filter((_, k) => k !== +b.dataset.vback); d.dirty = true; recompute(); });
-    document.querySelectorAll('[data-srm]').forEach(b => b.onclick = () => { saved = keep(); d.side.splice(+b.dataset.srm, 1); sugHl.clear(); d.autoPicked = true; recompute(); });
+    // ✕ on a place added by hand: in the drive-time / automatic plan it is also TAKEN OUT – a village inside the walking map would
+    // otherwise stay in the plan (11.12.2026, Ederen); ↩ brings it back
+    document.querySelectorAll('[data-srm]').forEach(b => b.onclick = () => { saved = keep(); const x = d.side.splice(+b.dataset.srm, 1)[0];
+      if(x && d.budget.on && d.budget.strategy === 'near-first' && roadModeOn()) d.dropPlaces = [...(d.dropPlaces || []), { name:x.name, cid:x.cid, lat:x.lat, lng:x.lng }];
+      sugHl.clear(); d.autoPicked = true; recompute(); });
     document.querySelectorAll('[data-scnt]').forEach(input => input.onchange = () => {
       const x = d.side[+input.dataset.scnt], n = Math.round(+input.value);
       if(!x || !Number.isFinite(n) || n < 30 || n > 100000){ renderSheet(); return; }

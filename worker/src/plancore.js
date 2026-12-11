@@ -614,8 +614,10 @@ export function createPlanService(cache){
     async autoFirstCore(args, stage, stale){
       const {budget} = args;
       let walking = null;
-      // Prefer a complete walking plan without downloading the car network.
-      if(!budget._capKeep || !budget._grid){
+      // Prefer a complete walking plan without downloading the car network – unless the admin picked villages himself (taken out /
+      // added by hand, 11.12.2026): only the drive-time plan follows that choice, a walking plan would silently ignore it.
+      const chosen = (budget.dropPlaces || []).length > 0 || (args.side || []).some(c => c && !c.auto);
+      if(!chosen && (!budget._capKeep || !budget._grid)){
         walking = await this.walkFirstCore(args, stage, stale);
         if(stale() || walking.skipped) return { skipped:true };
       }
@@ -754,7 +756,7 @@ export function createPlanService(cache){
       // Added by hand: planned right after the main town, before every village the planner found itself.
       const dropped=(budget.dropPlaces||[]).filter(x=>x&&(x.name||x.cid||Number.isFinite(+x.lat)));
       const isDropped=x=>dropped.some(y=>(y.cid!=null&&x.cid!=null&&String(y.cid)===String(x.cid))||(y.name&&x.name&&baseName(y.name)===baseName(x.name))||
-        (Number.isFinite(+y.lat)&&Number.isFinite(+x.lat)&&segLen([+y.lat,+y.lng],[+x.lat,+x.lng])<600));
+        (Number.isFinite(+y.lat)&&Number.isFinite(+x.lat)&&segLen([+y.lat,+y.lng],[+x.lat,+x.lng])<900));
       const wanted=(side||[]).filter(c=>c&&!c.auto&&Number.isFinite(+c.lat));
       const isWanted=a=>a.manual||(!a.isMain&&wanted.some(c=>(c.cid!=null&&a.cand?.cid!=null&&String(c.cid)===String(a.cand.cid))||
         (c.name&&a.name&&baseName(c.name)===baseName(a.name))||segLen([+c.lat,+c.lng],a.st)<800));
