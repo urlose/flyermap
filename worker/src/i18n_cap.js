@@ -97,3 +97,6 @@ Object.assign(T.en, { plSearch:'Search and add a village' });
 Object.assign(T.de, { plWalkVillage:'zu Fuß · ≈ {mb} Briefkästen im Plan · ≈ {hh} Haushalte' });
 Object.assign(T.ru, { plWalkVillage:'пешком · ≈ {mb} ящиков в плане · ≈ {hh} домохозяйств' });
 Object.assign(T.en, { plWalkVillage:'on foot · ≈ {mb} mailboxes planned · ≈ {hh} households' });
+Object.assign(T.de, { plWalkMissing:'{names}: kein Fußweg dorthin – im reinen Fuß-Plan nicht möglich. Mit „Automatisch“ oder „Fahrzeit“ wird hingefahren.' });
+Object.assign(T.ru, { plWalkMissing:'{names}: туда нет пешей дороги – в пешем плане невозможно. В режиме «Automatisch» или «Fahrzeit» туда доезжают.' });
+Object.assign(T.en, { plWalkMissing:'{names}: no footpath there – not possible in a walking-only plan. “Automatic” or “Drive time” drives there.' });

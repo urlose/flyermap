@@ -1676,6 +1676,7 @@ function viewCreate(edit){
         <div class="chosen-places">${taken}</div>
         ${d.start ? `<label class="f">${esc(t('plSearch'))}</label>${sfTown('cTown2').html}` : ''}
         ${d.side.length ? `<div class="cov-side"><b>${esc(t('covChosen'))}</b>${chosenRows()}</div>` : ''}
+        ${p.budget.mode === 'walk' && (p.budget.unplanned || []).length ? `<p class="small warn">🚗 ${esc(t('plWalkMissing', { names:p.budget.unplanned.join(', ') }))}</p>` : ''}
         ${drop.length ? `<div class="cov-side"><b>${esc(t('plDropped'))}</b><div class="chosen-places">${drop.map((x, k) => row(x.name || '–', t('plOut'), rm('data-vback', k, x.name || '', '↩', t('plBack')))).join('')}</div></div>` : ''}
         ${sugListHtml(0, hide, true)}</div>`;
     };
