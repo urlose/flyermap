@@ -1661,7 +1661,10 @@ function viewCreate(edit){
       const row = (name, sub, btn) => `<div class="chosen-row"><div class="chosen-info"><b>${esc(name)}</b><span>${esc(sub)}</span></div>${btn}</div>`;
       const rm = (attr, k, name, sign, title) => `<button class="chosen-remove" type="button" ${attr}="${k}" title="${esc(title + ': ' + name)}" aria-label="${esc(title + ': ' + name)}">${sign}</button>`;
       const taken = row(mainCity() || t('capMain'), t('plMain'), '') + vs.map((v, k) => row(v.name, t('plVillage', { min:v.min, hh:fmtN(v.households || 0) }), rm('data-vdrop', k, v.name, '✕', t('plDrop')))).join('');
-      const hide = x => vs.some(v => samePlace(v, { ...x, cid:x.id })) || d.side.some(y => samePlace(y, { ...x, cid:x.id })) || drop.some(y => samePlace(y, { ...x, cid:x.id }));
+      // hide a suggestion only when it is the SAME census place (id) – not because a planned village is near: Gevenich and Glimbach
+      // lie 1 km apart, Gevenich was hidden behind Glimbach (11.12.2026)
+      const same = (a, x) => a && x && ((a.cid != null && x.id != null && String(a.cid) === String(x.id)) || (a.name && x.name && String(a.name).replace(/\s*\(\d+\)\s*$/, '') === x.name));
+      const hide = x => vs.some(v => same(v, x)) || d.side.some(y => same(y, x)) || drop.some(y => same(y, x));
       return `<div class="cov ok" id="plBox" role="status"><div class="cov-h">${ICONS.pin}<b>${esc(t('plTitle'))}</b></div>
         <p class="small muted" style="margin:4px 0 6px">${esc(t('plHint'))}</p>
         <div class="chosen-places">${taken}</div>
