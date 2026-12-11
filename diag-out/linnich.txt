@@ -1,0 +1,12 @@
+
+===== walk, no choice · mode walk · 6991 flyers · 30.2 h
+villages: Ort in 2,7 km 952, Ort in 3,5 km 1665, Ort in 3,8 km 347, Ort in 3,9 km 536, Ort in 4,3 km 208, Ort in 4,4 km 654, Ort in 5,9 km 403, Ort in 6 km 214, Ort in 6,2 km 44
+boxes near Ederen: 311 · near Gevenich: 0
+
+===== walk, Ederen out + Gevenich added · mode walk · 6972 flyers · 28.3 h
+villages: Ort in 2,7 km 952, Ort in 3,5 km 1665, Ort in 3,9 km 536, Ort in 4,3 km 208, Ort in 4,4 km 654, Ort in 5,9 km 403, Ort in 6 km 214, Ort in 6,2 km 236, Ort in 7,3 km 27
+boxes near Ederen: 0 · near Gevenich: 0
+
+===== auto, Ederen out + Gevenich added · mode auto · 7495 flyers · 32 h
+villages: Ort in 1,2 km 2', Ort in 1,7 km 3', Ort in 3,5 km 5', Ort in 2,2 km 3', Ort in 2,7 km 4', Ort in 2,4 km 4', Ort in 2,2 km (2) 3', Ort in 3 km 5', Ort in 3,9 km 6', Ort in 3,8 km 6', Ort in 2,7 km (2) 4' [kein Fußweg], Ort in 3 km (2) 5' [kein Fußweg]
+boxes near Ederen: 0 · near Gevenich: 6
