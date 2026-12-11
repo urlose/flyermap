@@ -10,7 +10,7 @@ for(const mode of ['drive']){
   const { plan } = await createPlanService(null).plan({ start, flyers:6531, n:2, days:2, hours:8, quota:2500, travel:'zones', split:'even', exact:true, must:[], zone:null, side:[], mainName:'Linnich',
     budget:{ strategy:'near-first', mode, tolerance:0, hours:32, driveMin:15, maxFlyers:null, _diag:(x, g, lm) => { L = x; L.G = g; L.loadM = lm; } } }, () => {}, () => false);
   log('\n===== mode', mode, '·', plan.mailboxes, 'flyers ·', Math.round((plan.budget?.actual_minutes || 0) / 6) / 10, 'h');
-  log('villages (plan):', (plan.budget?.drive?.villages || []).map(v => v.name + ' ' + v.min + "'").join(', '));
+  log('villages (plan):', (plan.budget?.drive?.villages || []).map(v => v.name + ' ' + v.min + "'" + (v.noWalk ? ' [kein Fußweg]' : '')).join(', '));
   if(L){
     const byA = new Map(); for(const it of L.items){ const x = byA.get(it.ai) || { n:0, mb:0, minMin:99, maxMin:0 }; x.n++; x.mb += it.mb; x.minMin = Math.min(x.minMin, it.min); x.maxMin = Math.max(x.maxMin, it.min); byA.set(it.ai, x); }
     log('areas (all loaded, in planning order):');

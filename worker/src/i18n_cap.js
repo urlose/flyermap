@@ -88,3 +88,6 @@ Object.assign(T.ru, { plTitle:'Места в плане', plHint:'✕ — убр
   plMain:'Главный город', plVillage:'{min} мин. езды · ≈ {hh} домохозяйств', plDrop:'Убрать', plDropped:'Убраны', plOut:'не планируется', plBack:'Вернуть' });
 Object.assign(T.en, { plTitle:'Places in the plan', plHint:'✕ takes a village out, “Add place” adds one. Added places are planned right after the main town. The route is recalculated at once.',
   plMain:'Main town', plVillage:'{min} min drive · ≈ {hh} households', plDrop:'Take out', plDropped:'Taken out', plOut:'not planned', plBack:'Take back in' });
+Object.assign(T.de, { plNoWalk:'kein Fußweg vom Hauptort, nur Landstraße – Anfahrt mit dem Auto', plNoWalkShort:'kein Fußweg' });
+Object.assign(T.ru, { plNoWalk:'нет пешей дороги от города, только шоссе – доезд на машине', plNoWalkShort:'нет пешей дороги' });
+Object.assign(T.en, { plNoWalk:'no footpath from the main town, only a country road – go by car', plNoWalkShort:'no footpath' });

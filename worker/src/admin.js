@@ -1551,6 +1551,9 @@ function viewCreate(edit){
       const g = d.plan.budget.driveZone, v = d.plan.budget.drive;
       L.polygon(gridRectsUpTo(g, v.next ? v.next.min : v.full_min), { stroke:false, fillColor:css('--brand'), fillOpacity:.06, interactive:false, className:'drive-next' }).addTo(planLayer);
       L.polygon(gridRectsUpTo(g, v.full_min), { stroke:false, fillColor:css('--brand'), fillOpacity:.1, interactive:false, className:'drive-full' }).addTo(planLayer);
+      // villages without a footpath from the main town (only a country road): a label on the map (11.12.2026)
+      for(const x of (v.villages || []).filter(x => x.noWalk && Number.isFinite(+x.lat)))
+        L.marker([+x.lat, +x.lng], { icon:L.divIcon({ className:'', html:`<span class="must-tip reach-tip">🚗 ${esc(x.name)} · ${esc(t('plNoWalkShort'))}</span>`, iconSize:null }), interactive:false, keyboard:false }).addTo(planLayer);
     }
     d.plan.routes.forEach(r => drawJumps(planLayer, r.path, d.travel, d.budget && d.budget.on && +d.budget.travelMin > 0 ? +d.budget.travelMin : rideMinOf([r]), r.jumps || null));
     (d.plan.cores || []).forEach(c => L.marker(c.c, { icon:L.divIcon({ className:'', html:`<span class="must-tip zone-tip">${esc(c.name + ' · ' + fmtN(c.mb))}</span>`, iconSize:null }), interactive:false, keyboard:false }).addTo(planLayer));
@@ -1660,7 +1663,7 @@ function viewCreate(edit){
       const drop = d.dropPlaces || [], vs = (p.budget.drive.villages || []).filter(v => !d.side.some(x => samePlace(x, v)));
       const row = (name, sub, btn) => `<div class="chosen-row"><div class="chosen-info"><b>${esc(name)}</b><span>${esc(sub)}</span></div>${btn}</div>`;
       const rm = (attr, k, name, sign, title) => `<button class="chosen-remove" type="button" ${attr}="${k}" title="${esc(title + ': ' + name)}" aria-label="${esc(title + ': ' + name)}">${sign}</button>`;
-      const taken = row(mainCity() || t('capMain'), t('plMain'), '') + vs.map((v, k) => row(v.name, t('plVillage', { min:v.min, hh:fmtN(v.households || 0) }), rm('data-vdrop', k, v.name, '✕', t('plDrop')))).join('');
+      const taken = row(mainCity() || t('capMain'), t('plMain'), '') + vs.map((v, k) => row(v.name, t('plVillage', { min:v.min, hh:fmtN(v.households || 0) }) + (v.noWalk ? ' · 🚗 ' + t('plNoWalk') : ''), rm('data-vdrop', k, v.name, '✕', t('plDrop')))).join('');
       // hide a suggestion only when it is the SAME census place (id) – not because a planned village is near: Gevenich and Glimbach
       // lie 1 km apart, Gevenich was hidden behind Glimbach (11.12.2026)
       const same = (a, x) => a && x && ((a.cid != null && x.id != null && String(a.cid) === String(x.id)) || (a.name && x.name && String(a.name).replace(/\s*\(\d+\)\s*$/, '') === x.name));

@@ -849,7 +849,7 @@ export function createPlanService(cache){
             if(stale())return {skipped:true};
             const mask=await placeMask(c.lat,c.lng,{pick:150}).catch(()=>null);
             const name=areaLabel(c.name,[c.lat,c.lng]);
-            addArea({name,st:[c.lat,c.lng],village:true,cand:c,placeId:c.cid||c},{...g0,edges:g0.edges.map(e=>retainBoxes(e,b=>!mask||mask.inside(b[0],b[1])))});
+            addArea({name,st:[c.lat,c.lng],village:true,cand:c,placeId:c.cid||c,noWalk:segLen(start,[c.lat,c.lng])<loadM},{...g0,edges:g0.edges.map(e=>retainBoxes(e,b=>!mask||mask.inside(b[0],b[1])))});
           }catch(e){ failed.push(String(e&&e.message||e).slice(0,80)); }
         }
         if(stale())return {skipped:true};
@@ -1218,7 +1218,7 @@ export function createPlanService(cache){
       }
       else if((budget._topup||0)>=3&&nextCost&&nextCost.add_min<=limH-actual)topup={tried:budget._topup,street:nextCost,stopped:'passes',fits:false};   // after 3 extra passes: stop (time)
       const per_worker=Array.from({length:N},(_,w)=>routes.filter(r=>r.w===w).reduce((s,r)=>s+r.minutes,0));
-      const villages=areas.filter(a=>a.village&&planned.some(p=>p.name===a.name)).map(a=>({name:a.name,lat:a.st[0],lng:a.st[1],cid:a.cand.cid,households:a.cand.households,min:Math.round(a.cand.min)}));
+      const villages=areas.filter(a=>a.village&&planned.some(p=>p.name===a.name)).map(a=>({name:a.name,lat:a.st[0],lng:a.st[1],cid:a.cand.cid,households:a.cand.households,min:Math.round(a.cand.min),...(a.noWalk?{noWalk:true}:{})}));   // noWalk (11.12.2026): no footpath from the main town, only a country road
       const plan={routes,mailboxes,zone:[],zones:true,merged:true,per_worker,
         split:planned.map(p=>({name:p.name,flyers:Math.round(p.mb),cap:null})),side_failed:[],side_dropped:[],side_info:[],must_mb:0,must_info:[],
         budget:{strategy:'near-first',mode:'drive',hours:budget.hours,tolerance:0,car:!!budget.car,
