@@ -614,10 +614,8 @@ export function createPlanService(cache){
     async autoFirstCore(args, stage, stale){
       const {budget} = args;
       let walking = null;
-      // Prefer a complete walking plan without downloading the car network – unless the admin picked villages himself (taken out /
-      // added by hand, 11.12.2026): only the drive-time plan follows that choice, a walking plan would silently ignore it.
-      const chosen = (budget.dropPlaces || []).length > 0 || (args.side || []).some(c => c && !c.auto);
-      if(!chosen && (!budget._capKeep || !budget._grid)){
+      // Prefer a complete walking plan without downloading the car network (it follows the admin's village choice too, 11.12.2026).
+      if(!budget._capKeep || !budget._grid){
         walking = await this.walkFirstCore(args, stage, stale);
         if(stale() || walking.skipped) return { skipped:true };
       }
@@ -655,16 +653,31 @@ export function createPlanService(cache){
         await load(start, mapTarget, undefined, shapes, stage, stale, 'loadingArea', zone);
       }
 
+      // the admin's village choice (11.12.2026, Linnich): taken out → no mailboxes there (may still be walked through);
+      // added by hand → its streets right after the main town. A village = its census area (fallback: 700 m around the point).
+      const drops = (budget.dropPlaces || []).filter(x => x && Number.isFinite(+x.lat)), wants = side.filter(c => c && !c.auto && !(c.zone?.length > 2) && Number.isFinite(+c.lat));
+      const maskAt = (lat, lng) => placeMask(+lat, +lng, { pick:150 }).catch(() => null);
+      const dropAt = await Promise.all(drops.map(x => maskAt(x.lat, x.lng))), wantAt = await Promise.all(wants.map(x => maskAt(x.lat, x.lng)));
+      const mainAt = wants.length ? await maskAt(start[0], start[1]) : null;
+      const inPlace = (mask, x, b) => mask ? mask.inside(b[0], b[1]) : segLen(b, [+x.lat, +x.lng]) < 700;
+      const mostlyIn = (e, test) => { const bx = e.boxes || []; return bx.length > 0 && bx.filter(test).length * 2 > bx.length; };
       let best, ordered;
       do {
         if(stale()) return { skipped:true };
         let graph = Planner.zoneView(G, zone, shapes);
+        if(drops.length) graph = { ...graph, edges:graph.edges.map(e => e.mb && mostlyIn(e, b => drops.some((x, k) => inPlace(dropAt[k], x, b))) ? { ...e, mb:0, boxes:[] } : e) };
         // streets the admin took out in the wizard (27.11.2026): no mailboxes there – they may still be walked through, and the
         // time goes to the next street by walking distance. Matched by the middle point of the street piece.
         if((exclude || []).length){ const keys = new Set(exclude.map(p => (+p[0]).toFixed(5) + ',' + (+p[1]).toFixed(5)));
           graph = { ...graph, edges:graph.edges.map(e => { if(!e.mb) return e; const c = e.coords, m = c[Math.floor(c.length / 2)]; return keys.has(m[0].toFixed(5) + ',' + m[1].toFixed(5)) ? { ...e, mb:0, boxes:[] } : e; }) }; }
         if(budget._capKeep) graph = clipToKeep(graph, budget._capKeep);
         ordered = outwardStreetOrder(graph, start, budget._capKeep ? { isolatedGapM:Infinity } : undefined).streets;
+        if(wants.length){
+          const kind = st => { const e = graph.edges[st.i];
+            if(mostlyIn(e, b => wants.some((x, k) => inPlace(wantAt[k], x, b)))) return 1;
+            return mainAt && mostlyIn(e, b => mainAt.inside(b[0], b[1])) ? 0 : 2; };
+          const k = ordered.map(kind); ordered = [0, 1, 2].flatMap(v => ordered.filter((_, i) => k[i] === v));
+        }
         const walkTree = Planner.walkingTreeCache();
         let len = 0, boxes = 0, upper = ordered.length;
         for(const [i, street] of ordered.entries()){
@@ -721,6 +734,14 @@ export function createPlanService(cache){
           ? Planner.inPoly(box, area.p)
           : Number.isFinite(area.lat) && Number.isFinite(area.lng) && segLen(box, [area.lat, area.lng]) <= 500));
       }).map(area => area.name).filter(Boolean);
+      // the villages the walking plan reaches (census areas with ≥ 15 planned mailboxes), for the list in the wizard (11.12.2026)
+      let villages = [];
+      if(budget.listVillages) try{
+        const list = await censusPlaces(start[0], start[1], Math.max(3000, Math.min(15000, G.radius || 5000)), { minH:3 }), at = censusAreaIndex(list), home = at(start), cnt = new Map();
+        for(const r of routes) for(const b of r.boxes || []){ const pl = at(b); if(pl && pl !== home) cnt.set(pl, (cnt.get(pl) || 0) + (b[2] || 1)); }
+        villages = [...cnt].filter(([, c]) => c >= 15).map(([pl, c]) => ({ name:pl.name || ('Ort in ' + String(Math.round(segLen(start, [pl.lat, pl.lng]) / 100) / 10).replace('.', ',') + ' km'),
+          lat:pl.lat, lng:pl.lng, cid:pl.id ?? pl.cid, households:pl.households, planned:Math.round(c), min:null })).sort((a, b) => segLen(start, [a.lat, a.lng]) - segLen(start, [b.lat, b.lng]));
+      }catch{}
       const plan = {
         routes, mailboxes, zone:[], zones:true, merged:true, per_worker, split:[{ name:mainName, flyers:mailboxes, cap:null }],
         side_failed:[], side_dropped:[], side_info:[], must_mb:0, must_info:[],
@@ -731,7 +752,7 @@ export function createPlanService(cache){
           uncovered:0, over_target:false, over:false, fits_all:fitsAll, limit:stop, estimate:true, unplanned,
           main:{ reserved:mailboxes, empty:!routes.length, short:false }, length_m:length,
           workers:routes.map(r => ({ w:r.w, minutes:r.minutes, walk:r.minutes, ride:0, mailboxes:Math.round(r.mailboxes), km:Math.round(r.length_m / 100) / 10 })),
-          walk:{ max_flyers:flyerLimit, stop, left_minutes:Math.max(0, maxMinutes - best.minutes) },
+          walk:{ max_flyers:flyerLimit, stop, left_minutes:Math.max(0, maxMinutes - best.minutes), villages },
           travel:{ known:true, moves:0, minutes:0, far:0, jumps:[] }
         }
       };

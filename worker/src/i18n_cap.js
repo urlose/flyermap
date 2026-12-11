@@ -94,3 +94,6 @@ Object.assign(T.en, { plNoWalk:'no footpath from the main town, only a country r
 Object.assign(T.de, { plSearch:'Dorf suchen und hinzufügen' });
 Object.assign(T.ru, { plSearch:'Найти и добавить деревню' });
 Object.assign(T.en, { plSearch:'Search and add a village' });
+Object.assign(T.de, { plWalkVillage:'zu Fuß · ≈ {mb} Briefkästen im Plan · ≈ {hh} Haushalte' });
+Object.assign(T.ru, { plWalkVillage:'пешком · ≈ {mb} ящиков в плане · ≈ {hh} домохозяйств' });
+Object.assign(T.en, { plWalkVillage:'on foot · ≈ {mb} mailboxes planned · ≈ {hh} households' });

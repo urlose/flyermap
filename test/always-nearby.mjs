@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const admin = readFileSync(new URL('../worker/src/admin.js', import.meta.url),'utf8');
 const core = readFileSync(new URL('../worker/src/plancore.js', import.meta.url),'utf8');
-assert.match(admin, /if\(!tkE && !d\.zone && !d\.mainAll\) findSuggestions\(\)/);
-assert.match(admin, /const sugList = !tkE && !d\.zone \?/);
+assert.match(admin, /if\(\(!tkE \|\| roadModeOn\(\)\) && !d\.zone && !d\.mainAll\) findSuggestions\(\)/);   // saved drive-time orders too (10.12.2026)
+assert.match(admin, /return \(!tkE \|\| saved\) && !d\.zone \? `<div class=\"cov-sug\">/);   // the list became sugListHtml(missing, hide, saved) (10.12.2026)
 assert.match(admin, /added\.auto = false; added\.flyers = /);
 assert.match(core, /const reserved = \(side \|\| \[\]\)\.filter\(c => c\.cid && c\.auto === false/);
 assert.match(core, /const sideInPlanOrder = \[\.\.\.\(side \|\| \[\]\)\]\.sort/);
