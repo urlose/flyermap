@@ -872,6 +872,7 @@ export function createPlanService(cache){
         return {areas,items,skippedMb,failed};
       }
       const layout=budget._driveLayout||await prepareLayout();
+      if(typeof budget._diag==='function'&&!budget._driveLayout)try{budget._diag(layout);}catch{}   // diagnosis only (test/diag-*.mjs)
       if(layout.skipped)return layout;
       const {areas,items,skippedMb,failed}=layout;
       // a prefix of the order -> routes per area (cached), walking minutes, rides (estimate) and mailboxes
