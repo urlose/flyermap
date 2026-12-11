@@ -229,29 +229,55 @@ export function checkpoints(plan, isDone, every, all){
   const out = [], rm = anyRemoved(plan) ? removedMask(plan) : null;
   // position on the path of a distance in metres (the zone of a checkpoint is [qAt(start), qAt(end)])
   const qAt = mm => { let lo = 0, hi = path.length - 1; while(lo < hi){ const md = (lo + hi + 1) >> 1; if(nav.cum[md] <= mm) lo = md; else hi = md - 1; } return lo < path.length - 1 && nav.cum[lo + 1] > nav.cum[lo] ? lo + Math.min(1, (mm - nav.cum[lo]) / (nav.cum[lo + 1] - nav.cum[lo])) : lo; };
+  // 11.12.2026 (Asad, Linnich): every checkpoint is ONE connected stretch of walking – never across a car / bus jump (before, a
+  // checkpoint could hold the end of one village and the start of the next, its marker on the ride far away). A boundary is put
+  // where no street is walked on both sides of it (not in the middle of "into a dead end and back"), so two checkpoints never
+  // lie on top of each other. The marker sits on the middle of what is still to deliver (not on a removed part).
+  const wc = new Float64Array(path.length);   // metres on foot along the path (jumps count 0)
+  for(let i = 1; i < path.length; i++) wc[i] = wc[i - 1] + (path[i][2] === 1 ? 0 : hv(path[i - 1], path[i]));
+  const ek = i => { const a = path[i - 1], b = path[i], x = (+a[0]).toFixed(5) + ',' + (+a[1]).toFixed(5), y = (+b[0]).toFixed(5) + ',' + (+b[1]).toFixed(5); return x < y ? x + '|' + y : y + '|' + x; };
+  // a boundary at vertex j is clean when no street is walked on both sides of it (a pass and a later pass within 2 km of walking:
+  // into a dead end and back, a short loop back) – then the two passes stay in one checkpoint
+  const bad = new Uint8Array(path.length + 1);
+  { const first = new Map(), diff = new Int32Array(path.length + 2);
+    for(let i = 1; i < path.length; i++){ if(path[i][2] === 1) continue; const key = ek(i), f = first.get(key);
+      if(f == null){ first.set(key, i); continue; } if(wc[i] - wc[f] < 2000){ diff[f]++; diff[i]--; } }
+    let run = 0; for(let j = 0; j < path.length; j++){ run += diff[j]; bad[j] = run > 0 ? 1 : 0; } }
+  const clean = j => !bad[j];
   nav.days.forEach((d, k) => {
-    const m0 = nav.cum[d.i0], m1 = nav.cum[d.i1], n = Math.max(1, Math.round((m1 - m0) / every)), size = (m1 - m0) / n;
-    const cnt = Array.from({ length:n }, () => [0, 0, 0]);
-    for(let i = 0; i < nav.posOf.length; i++){ const q = nav.posOf[i]; if(q < d.i0 || q > d.i1) continue; const s = Math.min(n - 1, Math.floor((mAt(q) - m0) / size)); cnt[s][1]++; if(isDone(i)) cnt[s][0]++; if(rm && rm[i]) cnt[s][2]++; }
-    for(let s = 0; s < n; s++){
-      const target = m0 + (s + 0.5) * size; let j = d.i0; while(j < d.i1 && nav.cum[j + 1] < target) j++;
-      const f = nav.cum[j + 1] > nav.cum[j] ? (target - nav.cum[j]) / (nav.cum[j + 1] - nav.cum[j]) : 0, a = path[j], b = path[Math.min(path.length - 1, j + 1)];
-      const pct = cnt[s][1] ? Math.round(100 * cnt[s][0] / cnt[s][1]) : 0;
-      // the streets of this section (pieces split at car/bus jumps) – to show it and to close it by hand
-      const s0 = m0 + s * size, s1 = m0 + (s + 1) * size, runs = [], rq = [];
-      // the zone: from the position of s0 to the one of s1 (the first and last edge cut where the zone begins / ends)
-      let q0 = s ? qAt(s0) : d.i0, q1 = s === n - 1 ? d.i1 : qAt(s1); q0 = Math.max(d.i0, q0); q1 = Math.min(d.i1, Math.max(q0, q1));
-      let cur = [posPt(path, q0)], c0 = q0;
-      const pushRun = e => { if(cur.length > 1){ runs.push(cur); rq.push([c0, e]); } cur = []; };
-      for(let i = Math.floor(q0) + 1; i < path.length && i < q1; i++){
-        if(path[i][2] === 1){ pushRun(i - 1); c0 = i; }   // a jump (car / bus) between two places: the zone is drawn in two pieces
-        cur.push([path[i][0], path[i][1]]);
+    // the legs of the day: walking between two jumps
+    const legs = []; let a = d.i0;
+    for(let i = d.i0 + 1; i <= d.i1; i++) if(path[i][2] === 1){ if(i - 1 > a) legs.push([a, i - 1]); a = i; }
+    if(d.i1 > a) legs.push([a, d.i1]);
+    const secs = [];
+    for(const [a0, b0] of legs){
+      const L = wc[b0] - wc[a0]; if(!(L > 0)) continue;
+      const n = Math.max(1, Math.round(L / every)), size = L / n; let prev = a0;
+      for(let s = 1; s < n; s++){
+        // the clean vertex nearest to the target, within half a section; none (a long dead end) → no boundary here, the
+        // stretch goes on into the next section
+        const target = wc[a0] + s * size, W = size / 2; let best = null, bestD = Infinity;
+        for(let j = prev + 1; j < b0; j++){ const dd = Math.abs(wc[j] - target); if(wc[j] - target > W) break; if(dd > W || dd >= bestD) continue;
+          if(clean(j)){ best = j; bestD = dd; } }
+        const j = best; if(j == null || j <= prev || wc[j] - wc[prev] < 50 || wc[b0] - wc[j] < 50) continue;
+        secs.push([prev, j]); prev = j;
       }
-      if(q1 > Math.floor(q1) || !(path[q1] && path[q1][2] === 1)) cur.push(posPt(path, q1));
-      pushRun(q1);
-      const rmShare = cnt[s][1] ? cnt[s][2] / cnt[s][1] : 0;
-      out.push({ day:k, n:s + 1, at:[a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], pct, done:pct >= 80, runs, rq, q0, q1, removed:rmShare >= .8, rmShare });
+      secs.push([prev, b0]);
     }
+    const cnt = secs.map(() => [0, 0, 0]), qs = secs.map(() => []);
+    for(let i = 0; i < nav.posOf.length; i++){ const q = nav.posOf[i]; if(q < d.i0 || q > d.i1) continue;
+      let lo = 0, hi = secs.length - 1; while(lo < hi){ const md = (lo + hi + 1) >> 1; if(secs[md][0] <= q) lo = md; else hi = md - 1; }
+      const sc = secs[lo]; if(!sc || q < sc[0] - 1e-9 || q > sc[1] + 1e-9) continue;
+      cnt[lo][1]++; if(isDone(i)) cnt[lo][0]++; if(rm && rm[i]) cnt[lo][2]++; else qs[lo].push(q); }
+    secs.forEach(([q0, q1], s) => {
+      const pct = cnt[s][1] ? Math.round(100 * cnt[s][0] / cnt[s][1]) : 0;
+      // marker: the middle of the part still to deliver (if all is removed: the middle of the stretch)
+      const rest = qs[s], qm = rest.length ? rest[Math.floor(rest.length / 2)] : null;
+      let at; if(qm != null) at = posPt(path, qm); else { const mid = (wc[q0] + wc[q1]) / 2; let j = q0; while(j < q1 && wc[j + 1] < mid) j++; at = [path[j][0], path[j][1]]; }
+      const runs = [path.slice(q0, q1 + 1).map(x => [x[0], x[1]])], rq = [[q0, q1]];
+      const rmShare = cnt[s][1] ? cnt[s][2] / cnt[s][1] : 0;
+      out.push({ day:k, n:s + 1, at, pct, done:pct >= 80, runs, rq, q0, q1, removed:rmShare >= .8, rmShare });
+    });
   });
   // a checkpoint the admin removed is gone (no marker, for the walker neither); the numbers of the others stay.
   // Found by where the removed pieces are (≥ 80 % of its streets), not by the tag.
