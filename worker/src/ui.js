@@ -1,4 +1,6 @@
 import L from 'leaflet';
+import './leafletglobal.js';
+import 'leaflet-rotate';   // turning the map (worker app, 12.12.2026): two fingers on the phone, Shift + drag on the computer
 // Route points can carry extra fields ([lat, lng, 1, 'r'] = walk over to a replacement street). Leaflet turns an array with more
 // than 3 values into null and then crashes while drawing ("null is not an object (evaluating 't[0]')", Löhne 05.12.2026).
 // Every line and marker therefore gets plain [lat, lng] points, and empty entries are dropped.
@@ -227,9 +229,12 @@ export async function prefetchRoute(path, key){
   if(key && ok > urls.length * 0.9){ done.push(key); try{ localStorage.setItem('fm.tilesDone', JSON.stringify(done.slice(-50))); }catch{} }
 }
 export function makeMap(el, center, zoom = 15, opts = {}){
-  const { zoomButtons = true, ...mo } = opts;
-  const m = L.map(el, { zoomControl:false, attributionControl:true, ...mo }).setView(center || [51.2277, 6.7735], zoom);
-  if(zoomButtons) addZoomButtons(m, el);
+  const { zoomButtons = true, turn = false, ...mo } = opts;
+  // turn (12.12.2026, worker app): the map can be turned like Google Maps – two fingers on the phone, Shift + drag on the
+  // computer; the compass button brings north back up. Other maps stay north-up as before.
+  const rot = turn ? { rotate:true, touchRotate:true, shiftKeyRotate:true, rotateControl:false, bearing:0 } : {};
+  const m = L.map(el, { zoomControl:false, attributionControl:true, ...rot, ...mo }).setView(center || [51.2277, 6.7735], zoom);
+  if(zoomButtons) addZoomButtons(m, el, turn);
   new CachedTiles(TILES, { maxZoom:19, attribution:'© OpenStreetMap' }).addTo(m);
   UI.maps.push(m); el._map = m;
   // zoomed out (country / region): only the markers, names come back from city level on (people on the way keep theirs)
@@ -238,7 +243,7 @@ export function makeMap(el, center, zoom = 15, opts = {}){
   return m;
 }
 // + / − on every map (24.11.2026): one look on phone and desktop; where it sits depends on the screen (CSS .map-zoom)
-function addZoomButtons(m, el){
+function addZoomButtons(m, el, turn){
   const box = document.createElement('div'); box.className = 'map-zoom'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', t('lmTools'));
   box.innerHTML = `<button type="button" class="map-tool" data-z="1" title="${esc(t('lmZoomIn'))}" aria-label="${esc(t('lmZoomIn'))}">${ICONS.plus}</button>`
     + `<button type="button" class="map-tool" data-z="-1" title="${esc(t('lmZoomOut'))}" aria-label="${esc(t('lmZoomOut'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>`;
@@ -246,6 +251,14 @@ function addZoomButtons(m, el){
   box.querySelectorAll('[data-z]').forEach(b => b.onclick = () => b.dataset.z === '1' ? m.zoomIn() : m.zoomOut());
   const upd = () => { const z = m.getZoom(); box.querySelector('[data-z="1"]').disabled = z >= m.getMaxZoom(); box.querySelector('[data-z="-1"]').disabled = z <= m.getMinZoom(); };
   m.on('zoomend', upd); upd();
+  if(turn && m.setBearing){
+    // compass: shown only while the map is turned; the needle points to north; a tap turns north back up
+    const c = document.createElement('button'); c.type = 'button'; c.className = 'map-tool map-north'; c.title = c.ariaLabel = t('mapNorth');
+    c.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l4 9h-8z" fill="#E5484D" stroke="none"/><path d="M12 21l-4-9h8z" fill="currentColor" stroke="none" opacity=".45"/></svg>';
+    L.DomEvent.disableClickPropagation(c); c.onclick = () => m.setBearing(0);
+    const turned = () => { const b = m.getBearing() || 0, on = Math.abs(((b % 360) + 540) % 360 - 180) > 1; c.hidden = !on; c.firstChild.style.transform = 'rotate(' + b + 'deg)'; };
+    m.on('rotate', turned); turned(); box.appendChild(c);
+  }
   el.appendChild(box);
 }
 export const dot = (cls, size = 22) => L.divIcon({ className:'', html:`<div class="${cls}"></div>`, iconSize:[size, size], iconAnchor:[size/2, size/2] });

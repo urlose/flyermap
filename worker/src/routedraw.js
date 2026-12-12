@@ -41,7 +41,7 @@ export function arrowsAlong(group, pts, every, color, placed){
       const f = acc / d, at = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
       if(placed.some(q => hav(q[0], q[1], at[0], at[1]) < 25)){ acc += every; continue; }
       placed.push(at);
-      L.marker(at, { interactive:false, keyboard:false, zIndexOffset:300,
+      L.marker(at, { interactive:false, keyboard:false, zIndexOffset:300, rotateWithView:true,   // direction arrows turn with the map
         icon:L.divIcon({ className:'', iconSize:[16, 16], iconAnchor:[8, 8], html:`<div class="rt-arrow" style="transform:rotate(${Math.round(deg)}deg);--c:${esc(color)}"><svg viewBox="0 0 16 16"><path d="M8 2.5 13 12 8 9.6 3 12z"/></svg></div>` }) }).addTo(group);
       acc += every;
     }

@@ -912,7 +912,7 @@ function viewMap(){
       <button class="btn primary big" id="go">${ICONS.play}${esc(t('startRoute'))}</button>` : `
       <p class="muted" style="margin:0 0 10px">${esc(t('noActive'))}</p><button class="btn ghost" id="toTasks">${ICONS.flag}${esc(t('openTasks'))}</button>`}
     </div>`, { map:true });
-  const m = makeMap($('#fullMap'), task ? [task.start_lat, task.start_lng] : null, 14);
+  const m = makeMap($('#fullMap'), task ? [task.start_lat, task.start_lng] : null, 14, { turn:true });
   if(task){ const base = drawTaskBase(m, task); fit(m, base.b, 40); showTaskProgress(m, task, base, $('#mapLegend')); $('#go').onclick = () => beginRoute(task); }
   else { $('#toTasks').onclick = () => workerTab('tasks'); if(navigator.geolocation) navigator.geolocation.getCurrentPosition(p => { try{ m.setView([p.coords.latitude, p.coords.longitude], 15); L.marker([p.coords.latitude, p.coords.longitude], { icon:dot('me-dot', 20) }).addTo(m); }catch{} }, () => {}); }
 }
@@ -958,7 +958,7 @@ function viewTracking(){
     </div>`, { map:true });
   if(!paused) keepAwake(true);
   const last = W.track[W.track.length - 1];
-  const m = makeMap($('#fullMap'), last ? [last[0], last[1]] : task ? [task.start_lat, task.start_lng] : null, 16);
+  const m = makeMap($('#fullMap'), last ? [last[0], last[1]] : task ? [task.start_lat, task.start_lng] : null, 16, { turn:true });
   // navigation along the planned line: which working day we are on, and the next turn
   if(task && task.id && !task._zone) colleagueToggle(m, task, () => [W.prev || [], W.track], null);
   const plan = task && task.plan, nav = hasPlan && plan && plan.path && plan.path.length > 1 ? makeNav(plan) : null;
@@ -1147,7 +1147,9 @@ function viewTracking(){
     const box = m.getContainer().getBoundingClientRect(), nv = $('#nav'), fc = document.querySelector('.float-card');
     const top = nv ? nv.getBoundingClientRect().bottom - box.top : 0, bottom = fc ? fc.getBoundingClientRect().top - box.top : box.height;
     const z = zoom || m.getZoom(), shift = bottom > top + 80 ? box.height / 2 - (top + bottom) / 2 : 0;
-    const c = m.unproject(m.project(ll, z).add([0, shift]), z);
+    // map turned (12.12.2026): "down on the screen" is turned too – the shift goes along the screen, not along north
+    const br = (m.getBearing ? m.getBearing() : 0) * Math.PI / 180;
+    const c = m.unproject(m.project(ll, z).add([shift * Math.sin(br), shift * Math.cos(br)]), z);
     if(zoom) m.setView(c, z, { animate:!!animate }); else m.panTo(c, { animate:animate !== false });
   };
   // the walker: an arrow pointing where they are going (from the last ~10 m of the track), a dot while standing
@@ -1161,7 +1163,7 @@ function viewTracking(){
     html:`<div class="me-arrow" style="transform:rotate(${Math.round(h)}deg)"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 2.5 19.5 20 12 16 4.5 20z"/></svg></div>` });
   view.me = (lat, lng) => {
     const h = heading(), key = h == null ? 'dot' : Math.round(h / 5);
-    if(!meMarker) meMarker = L.marker([lat, lng], { icon:meIcon(h), zIndexOffset:1000 }).addTo(m); else meMarker.setLatLng([lat, lng]);
+    if(!meMarker) meMarker = L.marker([lat, lng], { icon:meIcon(h), zIndexOffset:1000, rotateWithView:true }).addTo(m); else meMarker.setLatLng([lat, lng]);
     if(key !== lastHead){ lastHead = key; meMarker.setIcon(meIcon(h)); }
   };
   view.update = (lat, lng) => {

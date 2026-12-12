@@ -18,3 +18,8 @@ Object.assign(T.en, {
   mwNone:'No working days yet. After your first “Feierabend” the day shows up here.',
   mwNote:'Working time = start to Feierabend minus breaks, the same as the admin sees it. Something wrong? Report it via “Help”.',
 });
+
+// compass button of a turnable map (12.12.2026)
+Object.assign(T.de, { mapNorth:'Norden nach oben' });
+Object.assign(T.ru, { mapNorth:'Север наверх' });
+Object.assign(T.en, { mapNorth:'North up' });
