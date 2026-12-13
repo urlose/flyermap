@@ -1,6 +1,8 @@
 import L from 'leaflet';
 import './leafletglobal.js';
 import 'leaflet-rotate';   // turning the map (worker app, 12.12.2026): two fingers on the phone, Shift + drag on the computer
+// the plugin puts its own compass on EVERY map (top left, over the back button – 13.12.2026): off; turnable maps have ours
+L.Map.mergeOptions({ rotateControl:false });
 // Route points can carry extra fields ([lat, lng, 1, 'r'] = walk over to a replacement street). Leaflet turns an array with more
 // than 3 values into null and then crashes while drawing ("null is not an object (evaluating 't[0]')", Löhne 05.12.2026).
 // Every line and marker therefore gets plain [lat, lng] points, and empty entries are dropped.
