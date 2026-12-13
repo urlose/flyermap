@@ -304,6 +304,7 @@ button.kpi{cursor:pointer}button.kpi.on{border-color:var(--color-primary);backgr
 .kpi b{display:block;font-size:22px;line-height:28px;font-weight:700;font-variant-numeric:tabular-nums}
 .kpi span{display:flex;align-items:flex-start;gap:6px;font-size:12px;line-height:16px;color:var(--color-text-secondary);overflow-wrap:anywhere;hyphens:auto}
 .kpi span::before{content:"";width:8px;height:8px;margin-top:4px;border-radius:50%;background:var(--kc,var(--color-primary));flex:none}
+.kpi:has(.kpi-word){display:flex;align-items:center}.kpi .kpi-word{font-size:15px;line-height:20px;font-weight:600;color:var(--color-text)}.kpi .kpi-word::before{margin-top:6px}
 .k-info{--kc:var(--color-primary)}.k-ok{--kc:var(--color-success)}.k-warn{--kc:var(--color-warning)}.k-neutral{--kc:var(--color-text-disabled)}
 .create-card{border:1px dashed color-mix(in srgb,var(--color-primary) 50%,var(--color-border));background:var(--color-primary-soft);padding:16px;margin-bottom:16px}
 .create-card b{display:block;font-size:16px;font-weight:600}.create-card span{font-size:13px;color:var(--color-text-secondary)}

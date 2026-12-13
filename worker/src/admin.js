@@ -1119,7 +1119,7 @@ function viewTasks(){
     <div class="pad">
       <div id="helpBox"></div>
       ${firmTodo ? `<button class="warnbox firm-todo" id="firmTodo">${esc(!firmComplete(A.company) ? t('firmMissing') : t('firmAvvMissing'))} ›</button>` : ''}
-      <div class="kpis">${[['open', 'k-info', nOpen, t('fOpen')], ['live', 'k-ok', nLive, t('stLive')], ['done', 'k-neutral', nDone, t('fDone')], ['all', 'k-neutral', A.tasks.length, t('fAll')]].map(([k, c, n, l]) => `<button class="kpi ${c} ${f.status === k ? 'on' : ''}" data-st="${f.status === k && k !== 'open' ? 'open' : k}" aria-pressed="${f.status === k}"><b>${n}</b><span>${esc(l)}</span></button>`).join('')}</div>
+      <div class="kpis">${[['open', 'k-info', nOpen, t('fOpen')], ['live', 'k-ok', nLive, t('stLive')], ['done', 'k-neutral', nDone, t('fDone')], ['all', 'k-neutral', A.tasks.length, t('fAll')]].map(([k, c, n, l]) => `<button class="kpi ${c} ${f.status === k ? 'on' : ''}" data-st="${f.status === k && k !== 'open' ? 'open' : k}" aria-pressed="${f.status === k}">${k === 'live' ? `<b>${n}</b><span>${esc(l)}</span>` : `<span class="kpi-word">${esc(l)}</span>`}</button>`).join('')}</div>
       <div class="list-bar"><div class="searchbox grow"><span class="sb-ic">${ICONS.search}</span><input id="tQ" class="sb-in" placeholder="${esc(t('tSearchPh'))}" value="${esc(f.q || '')}" aria-label="${esc(t('tSearchPh'))}"></div>${viewSwitch('tasks')}</div>
       <details class="filters" ${nf ? 'open' : ''}><summary>${ICONS.sliders}${esc(t('filter'))}${nf ? `<span class="cnt">${nf}</span>` : ''}</summary><div class="f-body">
         <div class="steppers">${sel('fCity', t('fCity'), opts('city_name'), f.city)}${sel('fDist', t('fDistrict'), opts('district'), f.district)}</div>
