@@ -23,3 +23,7 @@ Object.assign(T.en, {
 Object.assign(T.de, { mapNorth:'Norden nach oben' });
 Object.assign(T.ru, { mapNorth:'Север наверх' });
 Object.assign(T.en, { mapNorth:'North up' });
+// colleagues on the map (14.12.2026)
+Object.assign(T.de, { teamNow:'gerade eben', teamAgo:'vor {n} Min.', teamPause:'Pause' });
+Object.assign(T.ru, { teamNow:'только что', teamAgo:'{n} мин. назад', teamPause:'пауза' });
+Object.assign(T.en, { teamNow:'just now', teamAgo:'{n} min ago', teamPause:'break' });

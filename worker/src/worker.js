@@ -935,6 +935,22 @@ function colleagueToggle(m, task, tracks, under){
   loadColleagues(W.token, task.id).then(list => { if(!list.length) btn.remove(); });
 }
 
+// Colleagues on the map (14.12.2026, Asad): where the other workers of the same order are right now – a dot with the first
+// letter in their route colour and the first name; updated every 30 s while this map is open. Only running shifts, only the
+// last point (server: team_positions).
+function teamDots(m, task){
+  const layer = L.layerGroup().addTo(m); let timer = null, busy = false;
+  const ago = s => s < 90 ? t('teamNow') : t('teamAgo', { n:Math.round(s / 60) });
+  const paint = list => { layer.clearLayers();
+    for(const c of list || []){ if(!Number.isFinite(+c.lat)) continue; const col = /^#[0-9a-f]{6}$/i.test(c.color || '') ? c.color : '#7C3AED', who = c.who || '?';
+      L.marker([+c.lat, +c.lng], { interactive:true, keyboard:false, zIndexOffset:900, icon:L.divIcon({ className:'', iconSize:[30, 30], iconAnchor:[15, 15],
+        html:`<div class="team-dot${c.paused || c.age_s > 300 ? ' old' : ''}" style="--tc:${col}">${esc(who.slice(0, 1).toUpperCase())}</div>` }) })
+        .bindTooltip(esc(who) + ' · ' + esc(c.paused ? t('teamPause') : ago(+c.age_s || 0)), { direction:'top', offset:[0, -14], permanent:false }).addTo(layer); } };
+  const load = async () => { if(!document.body.contains(m.getContainer())){ clearInterval(timer); return; } if(busy || document.hidden) return; busy = true;
+    try{ paint(await rpc('team_positions', { p_token:W.token, p_task_id:task.id })); }catch{} finally{ busy = false; } };
+  load(); timer = setInterval(load, 30000);
+}
+
 function viewTracking(){
   const task = routeTask(); ensureTracker();
   const hasPlan = !!W.tracker, paused = !!W.route.paused, quota = task && !task.no_quota && task.quota_m30;
@@ -963,6 +979,7 @@ function viewTracking(){
   const m = makeMap($('#fullMap'), last ? [last[0], last[1]] : task ? [task.start_lat, task.start_lng] : null, 16, { turn:true });
   // navigation along the planned line: which working day we are on, and the next turn
   if(task && task.id && !task._zone) colleagueToggle(m, task, () => [W.prev || [], W.track], null);
+  if(task && task.id && !task._zone) teamDots(m, task);
   const plan = task && task.plan, nav = hasPlan && plan && plan.path && plan.path.length > 1 ? makeNav(plan) : null;
   if(nav){ nav.setDoneCheck(i => W.tracker.isDone(i)); nav.setPosFromSample(W.tracker.nextIndex()); if(W.route.dayIdx == null){ W.route.dayIdx = nav.dayAt(); saveRoute(); }
     // this session's day is finished (≥ 95 %, e.g. the admin closed the rest): go on with the next unfinished day
