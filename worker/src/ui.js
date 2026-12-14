@@ -300,8 +300,8 @@ export function drawJumps(g, path, bike, rideMin = null, rides = null){
       // light halo under a dark dash: visible on the light and on the dark map
       L.polyline([a, b], { color:'#FFFFFF', weight:6, opacity:.45, lineCap:'round', interactive:false }).addTo(g);
       L.polyline([a, b], { color:'#334155', weight:2.5, opacity:.95, dashArray:'4 7', lineCap:'round', interactive:false }).addTo(g);
-      const km = Math.round(Math.hypot(b[0] - a[0], (b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180)) * 111.32 * 10) / 10;
-      L.marker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], { icon:L.divIcon({ className:'', html:'<span class="jump-ic">↔</span>', iconSize:[26, 26], iconAnchor:[13, 13] }), keyboard:false }).addTo(g).bindTooltip(t(+rideMin > 0 ? 'rideTipPlan' : 'rideTipUnknown', { km:km.toLocaleString('de-DE'), min:Math.round(+rideMin || 0) }), { direction:'top', offset:[0, -12] });
+      // 14.12.2026 (Asad): no ↔ marker and no minutes on this kind of trip – nobody knows how they get there, and the many
+      // markers covered the whole map. Only the dashed line stays.
       return;
     }
     const ln = L.polyline([a, b], { color:bike ? (css('--color-drive') || '#8B5CF6') : (css('--color-map-route-pending') || '#64748B'), weight:4, opacity:.9, dashArray:bike ? '6 6' : '2 9', lineCap:'round', interactive:false }).addTo(g);
