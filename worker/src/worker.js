@@ -21,6 +21,8 @@ import { UI, ICONS, shell, setLoc, getLoc, prefetchRoute, plain, topbar, bindBac
 const BackgroundGeolocation = registerPlugin('BackgroundGeolocation');
 const GREEN_C = () => css('--color-map-route-completed') || '#16A34A';   // done parts: the theme's "completed" colour
 
+// ✕ on the "far from the route" hint (14.12.2026)
+document.addEventListener('click', e => { if(!e.target.closest || !e.target.closest('#navTrX')) return; W.trOff = { id:W.route && W.route.id, until:Date.now() + 30 * 60000 }; const tr = document.getElementById('navTr'); if(tr) tr.hidden = true; });
 export const W = { gps:{ state:'wait', acc:null, at:0 }, canAdmin:false, token:null, me:null, route:null, queue:[], track:[], busy:false, watcherId:null, focus:null, tracker:null, counter:null, prev:null, sim:null, flushFailed:false, hooks:{} };
 const tasks = () => (W.me && W.me.tasks) || [];
 const openRoutes = () => (W.me && W.me.open) || [];   // routes of the company nobody has yet: can be taken
@@ -940,7 +942,7 @@ function viewTracking(){
     <button class="icon-btn map-btn" id="recenter" aria-label="center">${ICONS.locate}</button>
     ${hasPlan ? `<button class="icon-btn map-btn map-btn2" id="lgBtn" aria-label="${esc(t('lgTitle'))}">?</button><div class="lg-pop" id="lgPop" hidden><b>${esc(t('lgTitle'))}</b><div id="lgBody"></div></div>` : ''}
     ${hasPlan ? `<div class="nav" id="nav"><div class="nav-ic" id="navIc"></div><div class="nav-tx"><b id="navMain"></b><span id="navSub"></span><button class="nav-skip" id="navHelp">${esc(t('navProblem'))}</button></div><a class="nav-ext" id="navExt" target="_blank" rel="noopener" aria-label="${esc(t('navExt'))}">${ICONS.map}</a></div>
-      <div class="nav-transit" id="navTr" hidden><b id="navTrT"></b><div class="rr-btns"><a class="btn primary small" id="navTrG" target="_blank" rel="noopener">${esc(t('busTrain'))}</a><a class="btn ghost small" id="navTrA" target="_blank" rel="noopener">${esc(t('appleMaps'))}</a></div><a class="link small" id="navTrW" target="_blank" rel="noopener">${esc(t('onFoot'))}</a></div>` : ''}
+      <div class="nav-transit" id="navTr" hidden><button type="button" class="nav-tr-x" id="navTrX" aria-label="${esc(t('close'))}" title="${esc(t('close'))}">✕</button><b id="navTrT"></b><div class="rr-btns"><a class="btn primary small" id="navTrG" target="_blank" rel="noopener">${esc(t('busTrain'))}</a><a class="btn ghost small" id="navTrA" target="_blank" rel="noopener">${esc(t('appleMaps'))}</a></div><a class="link small" id="navTrW" target="_blank" rel="noopener">${esc(t('onFoot'))}</a></div>` : ''}
     <div class="float-card ${W.mapFull ? 'mini' : ''}">
       <div class="fc-row">${paused ? `<span class="rec paused">${esc(t('pauseRunning'))}</span><b id="sPause">0:00</b>` : `<span class="rec">${esc(t('recording'))}</span><span class="gps" id="gps" role="status"></span>`}
         <button class="fc-size" id="fcSize" aria-label="${esc(t(W.mapFull ? 'mapSmall' : 'mapBig'))}">${W.mapFull ? ICONS.expand : ICONS.shrink}<span>${esc(t(W.mapFull ? 'mapSmall' : 'mapBig'))}</span></button></div>
@@ -1140,7 +1142,8 @@ function viewTracking(){
     const at = approachTo || n.at || guide.path[guide.path.length - 1]; $('#navExt').href = 'https://www.google.com/maps/dir/?api=1&destination=' + at[0] + ',' + at[1] + '&travelmode=walking';
     const me2 = W.track[W.track.length - 1], far = approachTo && me2 ? hav(me2[0], me2[1], approachTo[0], approachTo[1]) : 0, tr = $('#navTr');
     const bike = !!(W.route && W.route.task && W.route.task.bike), lim = bike ? BIKE_M : TRANSIT_M;
-    if(tr){ tr.hidden = far < lim; if(far >= lim){ $('#navTrT').textContent = t(bike ? 'farBike' : 'farAway', { d:fmtDist(far) }); $('#navTrG').href = bike ? rideLink(W.route.task)(at[0], at[1]) : gTransit(at[0], at[1]); $('#navTrG').textContent = t(bike ? rideTxt(W.route.task) : 'busTrain'); $('#navTrA').href = bike ? gTransit(at[0], at[1]) : aTransit(at[0], at[1]); $('#navTrA').textContent = t(bike ? 'busTrain' : 'appleMaps'); $('#navTrW').href = 'https://www.google.com/maps/dir/?api=1&destination=' + at[0] + ',' + at[1] + '&travelmode=walking'; } }
+    // 14.12.2026: the hint can be closed (✕) – it stays away for 30 minutes on this route
+    if(tr){ tr.hidden = far < lim || (W.trOff && W.trOff.id === (W.route && W.route.id) && Date.now() < W.trOff.until); if(!tr.hidden){ $('#navTrT').textContent = t(bike ? 'farBike' : 'farAway', { d:fmtDist(far) }); $('#navTrG').href = bike ? rideLink(W.route.task)(at[0], at[1]) : gTransit(at[0], at[1]); $('#navTrG').textContent = t(bike ? rideTxt(W.route.task) : 'busTrain'); $('#navTrA').href = bike ? gTransit(at[0], at[1]) : aTransit(at[0], at[1]); $('#navTrA').textContent = t(bike ? 'busTrain' : 'appleMaps'); $('#navTrW').href = 'https://www.google.com/maps/dir/?api=1&destination=' + at[0] + ',' + at[1] + '&travelmode=walking'; } }
   };
   // the walker's dot stays in the free part of the map (between the turn banner and the card), not hidden behind the card
   const followTo = (ll, zoom, animate) => {
