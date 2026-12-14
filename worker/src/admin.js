@@ -873,6 +873,9 @@ async function viewTaskMap(id, back, keep){
   // loaded behind it – then what is done, the tracks and the checkpoints are filled in.
   let tracks = [], drives = [], byPlan = {}, res = [], offRuns = [], doneM = 0, allM = 0, flAll = 0, hasFl = false, loading = true;
   const allBoxes = (plans || []).flatMap(p => p.boxes || []);
+  // 14.12.2026 (Asad, Linnich): a route closed as done while other routes of the order are still open was handed over (its people
+  // stopped, the rest went to new routes): its planned line, trips and checkpoints are not drawn any more – what was walked stays green
+  const replaced = p => p.status === 'done' && (plans || []).some(q => q.status === 'offered' || q.status === 'accepted');
   const compute = split => {
     tracks = split.flatMap(x => x.walk); drives = split.flatMap(x => x.drive); byPlan = {}; doneM = 0; allM = 0; flAll = 0; hasFl = false;
     (routes || []).forEach((r, i) => {
@@ -950,19 +953,19 @@ async function viewTaskMap(id, back, keep){
       // the planned routes; with several working days every day is its own layer (day 1 solid, day 2 dashed, …)
       ...(() => {
         const nd = Math.max(1, ...(plans || []).map(p => (p.days || []).length));
-        const drawDay = (g, k) => (plans || []).forEach(p => { if(!p.path || p.path.length < 2) return; const d = nd > 1 ? (p.days || [])[k] : null; if(nd > 1 && !d) return;
+        const drawDay = (g, k) => (plans || []).forEach(p => { if(!p.path || p.path.length < 2 || replaced(p)) return; const d = nd > 1 ? (p.days || [])[k] : null; if(nd > 1 && !d) return;
           L.polyline(cutRemoved(Planner.pathRuns(d ? p.path.slice(d.i0, d.i1 + 1) : p.path), p), { color:routeColor(p.color), weight:5, opacity:.85, dashArray:dayPattern(k).dash, className:'order-day-route', lineJoin:'round', lineCap:'round' }).addTo(g); });
         const start = g => L.marker([tk.start_lat, tk.start_lng], { icon:dot('pin-start', 24) }).addTo(g);
         return nd > 1 ? [...Array.from({ length:nd }, (_, k) => ({ key:'day' + k, label:t('dayN', { n:k + 1 }) + ' ' + dayPattern(k).symbol, add:g => drawDay(g, k) })), { key:'start', add:start }]
           : [{ key:'plan', label:t('rvPlan'), add:g => { drawDay(g, 0); start(g); } }];
       })(),
       // driving: planned changes of place and the parts of the GPS tracks that were driven (> 14 km/h) - one switch, under what is done
-      ...((plans || []).some(p => (p.path || []).some(q => q[2] === 1)) || (routes || []).length ? [{ key:'jumps', label:t('tripsAll'), add:g => { (plans || []).forEach(p => drawJumps(g, p.path, (tk.travel || (tk.bike ? 'bike' : 'bus')), rideMinOf(plans), ridesOf([p]))); drives.forEach(ll => driveLine(g, ll, 2.5)); } }] : []),
+      ...((plans || []).some(p => (p.path || []).some(q => q[2] === 1)) || (routes || []).length ? [{ key:'jumps', label:t('tripsAll'), add:g => { (plans || []).filter(p => !replaced(p)).forEach(p => drawJumps(g, p.path, (tk.travel || (tk.bike ? 'bike' : 'bus')), rideMinOf(plans), ridesOf([p]))); drives.forEach(ll => driveLine(g, ll, 2.5)); } }] : []),
       // one switch: what is done (green) together with the GPS tracks it comes from
       { key:'done', label:t('rvDone'), add:g => { res.forEach(x => x.runs.forEach(run => L.polyline(run, { color:GREEN_C(), weight:7, opacity:.9, lineJoin:'round', lineCap:'round' }).addTo(g))); offRuns.forEach(run => L.polyline(run, { color:GREEN_C(), weight:7, opacity:.9, lineJoin:'round', lineCap:'round' }).addTo(g));
         tracks.forEach(ll => { if(ll.length > 1) gpsLine(g, ll, 2.5); }); } },
       ...((plans || []).some(p => workerSkips(p).length) ? [{ key:'skip', label:t('rvSkipped'), add:g => drawSkips(g, plans, () => viewTaskMap(id, back, m && m.rvState())) }] : []),
-      { key:'cp', label:t('checkpoints'), on:false, add:g => res.forEach(({ p, cps }) => cps.forEach(c => cpAdmin(c, routeColor(p.color), (p.days || []).length > 1, p, () => viewTaskMap(id, back, m && m.rvState())).addTo(g))) },
+      { key:'cp', label:t('checkpoints'), on:false, add:g => res.forEach(({ p, cps }) => replaced(p) || cps.forEach(c => cpAdmin(c, routeColor(p.color), (p.days || []).length > 1, p, () => viewTaskMap(id, back, m && m.rvState())).addTo(g))) },
       // a tap on "Wo gerade" moves the map to the people: the ones walking right now, else the last known positions
       { key:'live', label:t('rvLive'), add:g => { redrawLive = liveWorkers(g, tk, plans, () => names); },
         focus:mp => { const all = (redrawLive && redrawLive.pts) || [], pts = (all.some(x => x.live) ? all.filter(x => x.live) : all).map(x => x.at); if(!pts.length) return false;
