@@ -9,15 +9,16 @@ const J = {
 const all = Object.values(J).flat(), lat = all.flatMap(x => [x[1], x[3]]), lng = all.flatMap(x => [x[2], x[4]]);
 const bb = [Math.min(...lat) - .01, Math.min(...lng) - .015, Math.max(...lat) + .01, Math.max(...lng) + .015].map(v => v.toFixed(4)).join(',');
 // every road and path a person may walk on (no motorways)
-const q = `[out:json][timeout:120];way[highway][highway!~"^(motorway|motorway_link|trunk|trunk_link|construction|proposed|bus_guideway|raceway)$"][access!~"^(no|private)$"][foot!~"^(no)$"](${bb});out geom;`;
+const q = `[out:json][timeout:180];way["highway"](${bb});out geom;`;
 let json = null, dbg = { bb };
 for(const url of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter']){
-  try{ const r = await fetch(url, { method:'POST', body:'data=' + encodeURIComponent(q), headers:{ 'content-type':'application/x-www-form-urlencoded' } }); dbg[url] = r.status; if(r.ok){ json = await r.json(); break; } }catch(e){ dbg[url] = String(e); }
+  try{ const r = await fetch(url, { method:'POST', body:'data=' + encodeURIComponent(q), headers:{ 'content-type':'application/x-www-form-urlencoded' } }); dbg[url] = r.status; if(r.ok){ json = await r.json(); dbg.remark = json.remark; dbg.ways = (json.elements || []).length; if(dbg.ways) break; } }catch(e){ dbg[url] = String(e); }
 }
 const hv = (a, b) => { const r = Math.PI / 180, x = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(x)); };
 const id = new Map(), pts = [], adj = [];
 const node = (la, lo) => { const k = la.toFixed(7) + ',' + lo.toFixed(7); let i = id.get(k); if(i == null){ i = pts.length; id.set(k, i); pts.push([la, lo]); adj.push([]); } return i; };
-for(const w of (json && json.elements) || []) for(let k = 1; k < (w.geometry || []).length; k++){
+const NOWALK = /^(motorway|motorway_link|trunk|trunk_link|construction|proposed|bus_guideway|raceway)$/;
+for(const w of ((json && json.elements) || []).filter(w => !NOWALK.test(w.tags?.highway || '') && !/^(no|private)$/.test(w.tags?.access || '') && w.tags?.foot !== 'no')) for(let k = 1; k < (w.geometry || []).length; k++){
   const a = node(w.geometry[k - 1].lat, w.geometry[k - 1].lon), b = node(w.geometry[k].lat, w.geometry[k].lon); if(a === b) continue;
   const d = hv(pts[a], pts[b]); adj[a].push(b, d); adj[b].push(a, d); }
 dbg.nodes = pts.length; console.log(dbg);
