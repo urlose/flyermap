@@ -1,0 +1,19 @@
+name: Linnich walking links (read-only)
+on:
+  push:
+    branches: [diag-walk]
+permissions:
+  contents: write
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node test/diag-linnich-walk.mjs 2>&1 | tail -60
+      - run: |
+          git config user.name diag; git config user.email diag@users.noreply.github.com
+          git checkout --orphan diag-walk-out; git rm -rq --cached . ; git add -f diag-out/linnich-walk.json
+          git commit -qm "Linnich walk links $(date -u +%FT%TZ)"; git push -f origin diag-walk-out
