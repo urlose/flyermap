@@ -11,8 +11,10 @@ const bb = [Math.min(...lat) - .01, Math.min(...lng) - .015, Math.max(...lat) + 
 // every road and path a person may walk on (no motorways)
 const q = `[out:json][timeout:180];way["highway"](${bb});out geom;`;
 let json = null, dbg = { bb };
-for(const url of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter']){
-  try{ const r = await fetch(url, { method:'POST', body:'data=' + encodeURIComponent(q), headers:{ 'content-type':'application/x-www-form-urlencoded' } }); dbg[url] = r.status; if(r.ok){ json = await r.json(); dbg.remark = json.remark; dbg.ways = (json.elements || []).length; if(dbg.ways) break; } }catch(e){ dbg[url] = String(e); }
+for(let round = 0; round < 4 && !json; round++) for(const url of ['https://overpass-api.de/api/interpreter', 'https://overpass.openstreetmap.fr/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter']){
+  try{ const r = await fetch(url + '?data=' + encodeURIComponent(q), { headers:{ 'user-agent':'FlyerMap-diag/1.0 (github actions)' } }); const txt = await r.text(); dbg[url + ' ' + round] = r.status + ' ' + txt.length + ' ' + txt.slice(0, 160).replace(/\s+/g, ' ');
+    if(r.ok){ try{ const j = JSON.parse(txt); if((j.elements || []).length){ json = j; break; } }catch{} } }catch(e){ dbg[url + ' ' + round] = String(e); }
+  if(!json) await new Promise(r => setTimeout(r, 15000));
 }
 const hv = (a, b) => { const r = Math.PI / 180, x = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(x)); };
 const id = new Map(), pts = [], adj = [];
