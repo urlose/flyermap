@@ -501,7 +501,9 @@ ${/^\+490000/.test(w.phone || '') && !/^\+4900000000/.test(w.phone || '') ? `<di
         if(r.ended_at) L.marker(ll[ll.length - 1], { icon:dot('end-dot', 16) }).addTo(wl); else L.marker(ll[ll.length - 1], { icon:personIcon(w.name, true, '') }).addTo(wl);
       }
     }catch{}
-    $('#wRouteInfo').textContent = [fmtDT(r.started_at), placeTxt(r), fmtDist(r.distance_m || 0), r.track_deleted_at ? t('trackDeleted') : ''].filter(Boolean).join(' · ');
+    // the admin may have left this page while the track was loading (19.12.2026: error on „Aufträge“) – then nothing to show
+    const info = $('#wRouteInfo'); if(!info || curDay !== r) return;
+    info.textContent = [fmtDT(r.started_at), placeTxt(r), fmtDist(r.distance_m || 0), r.track_deleted_at ? t('trackDeleted') : ''].filter(Boolean).join(' · ');
     adjBox(r);
     try{ if(b.isValid()) wm.fitBounds(b, { paddingTopLeft:[30, 70], paddingBottomRight:[30, 30], maxZoom:17, animate:false }); }catch{}
   };
