@@ -1239,12 +1239,19 @@ const isHandover = me => /^\+490000/.test((me && me.phone) || '');   // account 
 function viewProfile(){
   const me = W.me || {};
   const hand = isHandover(me), nameVal = hand && /^Neuer Verteiler/.test(me.name || '') ? '' : me.name;
-  const cp = cityPicker(me.cities || []);
+  // a picked city is saved right away (20.12.2026: people picked a city, did not press "Speichern" and the red note stayed)
+  const cp = cityPicker(me.cities || [], async list => {
+    const wb = $('#pCityWarn'); if(wb) wb.classList.toggle('hidden', !!list.length); if($('#pErr')) $('#pErr').textContent = '';
+    if(!list.length || hand || !W.token) return;
+    const nm = ($('#pName') && $('#pName').value.trim()) || (W.me && W.me.name) || '';
+    if(nm.length < 2) return;
+    try{ await rpc('update_worker_profile', { p_token:W.token, p_name:nm, p_cities:list }); if(W.me){ W.me.cities = list.slice(); await store.set('me', W.me); } toast(t('saved')); }catch(e){ if($('#pErr')) $('#pErr').textContent = errText(e); }
+  });
   shell('people', `${topbar(t('tabProfile'))}
     <div class="pad">
       <div class="person-row big">${avatar(me.name)}<div><b>${esc(me.name || '')}</b><span>${esc(/^\+490000/.test(me.phone || '') ? t('noPhoneYet') : (me.phone || ''))}</span>${me.company && me.company.name && !/^\[/.test(me.company.name) ? `<span>${esc(t('myFirm'))}: ${esc(me.company.name)}</span>` : ''}</div></div>
       ${hand ? `<div class="hint">${esc(t('handoverHint'))}</div>` : ''}
-      ${!hand && !(me.cities || []).length ? `<div class="warnbox">${esc(t('cityNeeded'))}</div>` : ''}
+      ${!hand && !(me.cities || []).length ? `<div class="warnbox" id="pCityWarn">${esc(t('cityNeeded'))}</div>` : ''}
       <button class="card acc acc-info task-card" id="pWork" style="margin-top:14px"><div class="tc-main"><b>${esc(t('myWork'))}</b><div class="tc-meta"><i>${ICONS.calendar}${esc(t('myWorkSub'))}</i></div></div>${ICONS.chevron}</button>
       <button class="btn ghost" id="pHelp" style="margin-top:10px">${ICONS.chat}${esc(t('needHelp'))}</button>
       <div class="card" style="display:block;margin-top:16px">
@@ -1272,7 +1279,7 @@ function viewProfile(){
   $('#pSave').onclick = async () => {
     if($('#pName').value.trim().length < 2){ $('#pErr').textContent = t('e_name_required'); return; }
     let ph = null; if($('#pPhone')){ ph = deMobile($('#pPhone').value); if(!ph){ $('#pErr').textContent = t('badPhone'); return; } }
-    if(!cp.get().length){ $('#pErr').textContent = t('e_city_required'); return; }
+    if(!(await cp.resolve()).length){ $('#pErr').textContent = t('e_city_required'); return; }
     $('#pSave').disabled = true; $('#pSave').classList.add('loading'); $('#pErr').textContent = '';
     try{ if(ph && ph !== (W.me && W.me.phone)) await rpc('set_worker_phone', { p_token:W.token, p_phone:ph }); await rpc('update_worker_profile', { p_token:W.token, p_name:$('#pName').value, p_cities:cp.get() });
       if(W.me){ W.me.cities = cp.get().slice(); W.me.name = $('#pName').value.trim() || W.me.name; await store.set('me', W.me); }   // saved: the warning goes even if the reload below is slow

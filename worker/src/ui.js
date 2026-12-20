@@ -379,14 +379,23 @@ export function searchField(id, placeholder, onPick, { citiesOnly = false, near 
 }
 
 /* city picker with chips (registration, profile) */
-export function cityPicker(initial){
+// onChange(cities) after every add/remove (20.12.2026: the profile hid its red "no city" note only after "Speichern" – looked like a bug)
+export function cityPicker(initial, onChange){
   let cities = [...(initial || [])];
-  const sf = searchField('cityQ', t('citySearch'), c => { if(!cities.some(x => x.name === c.name && Math.abs(x.lat - c.lat) < .05)) cities.push({ name:c.name, lat:c.lat, lng:c.lng }); $('#cityQ').value = ''; render(); }, { citiesOnly:true });
+  const add = c => { if(!cities.some(x => x.name === c.name && Math.abs(x.lat - c.lat) < .05)) cities.push({ name:c.name, lat:c.lat, lng:c.lng }); const q = $('#cityQ'); if(q) q.value = ''; render(); onChange && onChange(cities); };
+  const sf = searchField('cityQ', t('citySearch'), add, { citiesOnly:true });
   const render = () => {
-    $('#cityChips').innerHTML = cities.map((c, i) => `<span class="chip">${esc(c.name)}<button data-rm="${i}" aria-label="remove">×</button></span>`).join('');
-    $('#cityChips').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { cities.splice(+b.dataset.rm, 1); render(); });
+    const box = $('#cityChips'); if(!box) return;
+    box.innerHTML = cities.map((c, i) => `<span class="chip">${esc(c.name)}<button data-rm="${i}" aria-label="remove">×</button></span>`).join('');
+    box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { cities.splice(+b.dataset.rm, 1); render(); onChange && onChange(cities); });
   };
-  return { html:sf.html + '<div class="chips" id="cityChips"></div>', bind:() => { sf.bind(); render(); }, get:() => cities };
+  // a city typed but not tapped in the list: take the first match (most people type "Köln" and press the button)
+  const resolve = async () => {
+    const q = $('#cityQ'), v = q ? q.value.trim() : '';
+    if(v.length >= 2){ try{ const res = await searchPlaces(v, true); if(res && res[0]) add(res[0]); }catch{} const r = $('#cityQR'); if(r) r.classList.add('hidden'); }
+    return cities;
+  };
+  return { html:sf.html + '<div class="chips" id="cityChips"></div>', bind:() => { sf.bind(); render(); }, get:() => cities, resolve };
 }
 
 export function langSwitch(cur, asSetting){

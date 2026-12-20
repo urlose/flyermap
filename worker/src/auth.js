@@ -11,27 +11,41 @@ const viewAdminLogin = async back => { try{ (await loadAdmin()).viewAdminLogin(b
 import { firmFields, readFirm, avvCheck, bindAvvRead, normCode } from './firm.js';
 import { AVV_VERSION, setLegalFirm } from './legal.js';
 
-// invitation link of a firm (…/app/?neu=CODE): the worker creates the own account right away (no SMS); phone and towns follow in the profile
+// invitation link of a firm (…/app/?neu=CODE): one screen – name, mobile number, city, optional job offers (20.12.2026: before,
+// the city came later in the profile and people had to be told where; now the account is complete after one tap)
 export async function viewJoinLink(code){
   let firm = null; try{ const { data } = await sb.rpc('firm_by_link', { p_code:code }); firm = data || null; }catch{}
-  plain(`<div class="login"><h1 class="hero">${esc(t('joinTitle'))}</h1>
-    <p class="muted">${esc(firm ? t('joinFirm', { name:firm }) : t('joinCodeBad'))}</p>
-    ${firm ? `<label class="f" for="jName">${esc(t('name'))}</label><input class="in" id="jName" autocomplete="name">
-    <label class="f" for="jPhone">${esc(t('joinPhone'))}</label><input class="in" id="jPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+49 170 1234567">
-    <p class="small muted" style="margin:4px 0 0">${esc(t('joinPhoneHint'))}</p>
+  const cp = cityPicker([], () => { const e = $('#jErr'); if(e) e.textContent = ''; });
+  plain(`<div class="login join"><h1 class="hero">${esc(t('joinTitle'))}</h1>
+    <p class="muted">${esc(firm ? t('joinFirm2', { name:firm }) : t('joinCodeBad'))}</p>
+    ${firm ? `<label class="f" for="jName">${esc(t('name'))}</label><input class="in" id="jName" autocomplete="name" enterkeyhint="next">
+    <label class="f" for="jPhone">${esc(t('joinPhone'))}</label><input class="in" id="jPhone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next" placeholder="+49 170 1234567">
+    <label class="f" for="cityQ">${esc(t('joinCity'))}</label>${cp.html}
+    <label class="check"><input type="checkbox" id="jOffers"><span>${esc(t('offersOptIn'))}</span></label>
     <button class="btn primary big" id="jGo" style="margin-top:14px">${esc(t('joinGo'))}</button>` : ''}
-    <div class="err" id="jErr"></div>
+    <div class="err" id="jErr" role="alert"></div>
+    ${firm ? `<p class="small muted">${esc(t('regAgree'))} <button class="link" id="jPriv">${esc(t('privacy'))}</button>.</p>` : ''}
     <p class="small center"><button class="link" id="jBack">${esc(t('back'))}</button></p>${legalLinks()}</div>`);
   bindLegal(() => viewJoinLink(code));
   $('#jBack').onclick = async () => { if((await store.get('role')) === 'admin') location.replace(location.pathname); else viewLogin(); };   // an admin testing the link goes back to the admin
   if(!firm) return;
+  cp.bind(); $('#jPriv').onclick = () => legalModal('privacy');
+  ['jName', 'jPhone'].forEach(id => $('#' + id).addEventListener('input', () => { $('#jErr').textContent = ''; }));
+  $('#jName').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); $('#jPhone').focus(); } });
+  $('#jPhone').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); $('#cityQ').focus(); } });
   $('#jGo').onclick = async () => {
-    const b = $('#jGo'), name = $('#jName').value.trim(), phone = $('#jPhone').value.trim(); if(name.length < 2){ $('#jErr').textContent = t('e_name_required'); return; }
-    if(phone.replace(/\D/g, '').length < 10){ $('#jErr').textContent = t('joinPhoneNeed'); return; }
-    b.disabled = true;
+    const b = $('#jGo'), err = $('#jErr'), name = $('#jName').value.trim(), phone = $('#jPhone').value.trim();
+    if(name.length < 2){ err.textContent = t('e_name_required'); $('#jName').focus(); return; }
+    if(phone.replace(/\D/g, '').length < 10){ err.textContent = t('joinPhoneNeed'); $('#jPhone').focus(); return; }
+    b.disabled = true; b.classList.add('loading');
+    const cities = await cp.resolve();
+    if(!cities.length){ err.textContent = t('e_city_required'); b.disabled = false; b.classList.remove('loading'); $('#cityQ').focus(); return; }
     const { data, error } = await sb.rpc('join_by_link2', { p_code:code, p_name:name, p_phone:phone });
-    if(error && /phone_taken/.test(error.message || '')){ $('#jErr').innerHTML = `${esc(t('joinPhoneTaken'))} <button class="link" id="jLogin">${esc(t('joinToLogin'))}</button>`; $('#jLogin').onclick = () => viewLogin(); b.disabled = false; return; }
-    if(error || !data){ $('#jErr').textContent = error ? errText(error) : t('joinCodeBad'); b.disabled = false; return; }
+    if(error && /phone_taken/.test(error.message || '')){ err.innerHTML = `${esc(t('joinPhoneTaken'))} <button class="link" id="jLogin">${esc(t('joinToLogin'))}</button>`; $('#jLogin').onclick = () => viewLogin(); b.disabled = false; b.classList.remove('loading'); return; }
+    if(error || !data){ err.textContent = error ? errText(error) : t('joinCodeBad'); b.disabled = false; b.classList.remove('loading'); return; }
+    // the account exists now; cities and the job-offer choice go in with its token (a failure here is fixed later in the profile)
+    try{ await sb.rpc('update_worker_profile', { p_token:data, p_name:name, p_cities:cities }); }catch{}
+    if($('#jOffers').checked){ try{ await sb.rpc('set_offers', { p_token:data, p_on:true }); }catch{} }
     await store.set('canAdmin', false); await acceptToken(data);
   };
 }
@@ -87,7 +101,7 @@ export function viewLogin(){
     const m = modal(`<h2>${esc(t('haveLink'))}</h2><p class="muted small">${esc(t('haveLinkHint'))}</p>
       <input class="in" id="lkIn" autocomplete="off" placeholder="https://…/app/?konto=…"><button class="btn primary" id="lkGo">${esc(t('haveLinkGo'))}</button><div class="err" id="lkErr"></div>`);
     m.querySelector('#lkGo').onclick = async () => {
-      const v = m.querySelector('#lkIn').value, neu = (v.match(/[?&]neu=([A-Za-z0-9]+)/) || [])[1];
+      const v = m.querySelector('#lkIn').value.trim(), neu = (v.match(/[?&]neu=([A-Za-z0-9]+)/) || v.match(/^([A-Za-z0-9]{6,12})$/) || [])[1];   // the link or just the firm code
       if(neu){ m.remove(); return viewJoinLink(neu); }   // invitation link of a firm pasted in the installed app
       const id = (v.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [])[0];
       if(!id){ m.querySelector('#lkErr').textContent = t('haveLinkBad'); return; }
@@ -149,14 +163,15 @@ export async function enterAsWorker(signOut){
   viewProfileForm(signOut);
 }
 async function viewProfileForm(signOut, waNonce){
-  const cp = cityPicker([]);
+  const cp = cityPicker([], () => { const e = $('#rErr'); if(e) e.textContent = ''; });
   const own = !waNonce && !signOut && !!(await store.get('canAdmin'));   // an admin's own distributor profile joins his company
   const code0 = normCode(await store.get('joinCode'));
   plain(`<h1 class="hero">${esc(t('yourData'))}</h1>
     ${own ? '' : `<label class="f" for="rCode">${esc(t('joinCode'))}</label><input class="in code-in" id="rCode" value="${esc(code0)}" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="ABCD2345">
     <div class="small muted" id="rCodeMsg">${esc(t('joinCodeHint'))}</div>`}
     <label class="f">${esc(t('name'))}</label><input class="in" id="rName" autocomplete="name">
-    <label class="f">${esc(t('cities'))}</label>${cp.html}
+    <label class="f" for="cityQ">${esc(t('joinCity'))}</label>${cp.html}
+    <label class="check"><input type="checkbox" id="rOffers"><span>${esc(t('offersOptIn'))}</span></label>
     <button class="btn primary big" id="rGo" style="margin-top:18px">${esc(t('continue'))}</button><div class="err" id="rErr"></div>
     <p class="small muted">${esc(t('regAgree'))} <button class="link" id="rPriv">${esc(t('privacy'))}</button>.</p>`);
   cp.bind();
@@ -172,29 +187,19 @@ async function viewProfileForm(signOut, waNonce){
   };
   if($('#rCode')){ $('#rCode').oninput = checkCode; checkCode(); }
   $('#rGo').onclick = async () => {
-    const name = $('#rName').value.trim(), cities = cp.get();
+    const name = $('#rName').value.trim();
     const code = $('#rCode') ? normCode($('#rCode').value) : null;
     if($('#rCode') && code.length < 8){ $('#rErr').textContent = t('e_code_invalid'); return; }
     if(name.length < 2){ $('#rErr').textContent = t('e_name_required'); return; }
-    if(!cities.length){ $('#rErr').textContent = t('e_city_required'); return; }
-    const offers = await askOffers(); if(offers === null) return;   // own decision, nothing pre-selected (valid consent)
     $('#rGo').disabled = true;
+    const cities = await cp.resolve();
+    if(!cities.length){ $('#rErr').textContent = t('e_city_required'); $('#rGo').disabled = false; return; }
+    const offers = $('#rOffers').checked;   // own decision, nothing pre-selected (valid consent); before 20.12.2026 an extra window
     const { data:tok, error } = waNonce ? await sb.rpc('wa_register', { p_nonce:waNonce, p_name:name, p_cities:cities, p_code:code, p_offers:offers })
       : await sb.rpc('register_worker_v4', { p_name:name, p_cities:cities, p_code:code, p_offers:offers });
     if(error){ $('#rErr').textContent = errText(error); $('#rGo').disabled = false; return; }
     await store.del('joinCode'); finishWorker(tok, signOut);
   };
-}
-// last registration step: job offers from other companies – yes (prominent) or no; tapping outside = back to the form
-function askOffers(){
-  return new Promise(res => {
-    const m = modal(`<h2>${esc(t('offersQ'))}</h2><p class="muted">${esc(t('offersQSub'))}</p>
-      <button class="btn primary big" data-y>${esc(t('offersYes'))}</button><button class="link offers-no" data-n>${esc(t('offersNo'))}</button>`);
-    let done = false; const fin = v => { if(done) return; done = true; m.remove(); res(v); };
-    m.querySelector('[data-y]').onclick = () => fin(true);
-    m.querySelector('[data-n]').onclick = () => fin(false);
-    new MutationObserver((_, o) => { if(!m.isConnected){ o.disconnect(); fin(null); } }).observe(document.body, { childList:true });
-  });
 }
 async function finishWorker(token, signOut){
   if(signOut) await sb.auth.signOut();

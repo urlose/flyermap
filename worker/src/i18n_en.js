@@ -268,3 +268,7 @@ Object.assign(T.en, { adminErr:'Display error – please send a screenshot to As
 Object.assign(T.en, { rvMore:'More', rvLess:'Less' });
 Object.assign(T.en, { adjTitle:'Working time corrections', adjBy:'{n} · {t}', adjAdd:'Correct working time', adjNow:'now {h} h', adjPlus:'Add', adjMinus:'Subtract', adjHours:'Hours', adjMins:'Minutes', adjReason:'Reason (required)', adjReasonPh:'e.g. GPS failed, worked until 18:00 according to the team lead', adjNeedTime:'Please enter hours or minutes.', adjNeedReason:'Please enter a reason.', adjBelowZero:'Cannot subtract that much – the working time would be below 0.' });
 Object.assign(T.en, { adjBadge:'corrected {m}' });
+// one-screen registration via the firm link (20.12.2026)
+Object.assign(T.en, { joinFirm2:'You were invited by {name}. Three fields – done.', joinCity:'Your city (where you can work)',
+  haveLink:'I have a link or company code', haveLinkHint:'Paste the link from the admin (e.g. from WhatsApp) or just the company code.',
+  inviteMsg:'Hi! Create your flyer distribution account here in 1 minute – just name, mobile number and city: {link}' });

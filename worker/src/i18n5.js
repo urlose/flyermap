@@ -374,3 +374,10 @@ Object.assign(T.de, { adjTitle:'Korrekturen der Arbeitszeit', adjBy:'{n} · {t}'
 Object.assign(T.ru, { adjTitle:'Исправления рабочего времени', adjBy:'{n} · {t}', adjAdd:'Исправить рабочее время', adjNow:'сейчас {h} ч', adjPlus:'Добавить', adjMinus:'Вычесть', adjHours:'Часы', adjMins:'Минуты', adjReason:'Причина (обязательно)', adjReasonPh:'напр. GPS не работал, по словам бригадира работал до 18:00', adjNeedTime:'Укажите часы или минуты.', adjNeedReason:'Укажите причину.', adjBelowZero:'Столько вычесть нельзя — рабочее время станет меньше 0.' });
 Object.assign(T.de, { adjBadge:'korrigiert {m}' });
 Object.assign(T.ru, { adjBadge:'исправлено {m}' });
+// one-screen registration via the firm link (20.12.2026)
+Object.assign(T.de, { joinFirm2:'Du wurdest von {name} eingeladen. Drei Angaben – fertig.', joinCity:'Deine Stadt (wo du arbeiten kannst)',
+  haveLink:'Ich habe einen Link oder Firmencode', haveLinkHint:'Den Link vom Admin (z. B. aus WhatsApp) oder nur den Firmencode hier einfügen.',
+  inviteMsg:'Hallo! Hier erstellst du in 1 Minute dein Konto für die Flyer-Verteilung – nur Name, Handynummer und Stadt: {link}' });
+Object.assign(T.ru, { joinFirm2:'Вас пригласила фирма {name}. Три поля – и готово.', joinCity:'Ваш город (где можете работать)',
+  haveLink:'У меня есть ссылка или код фирмы', haveLinkHint:'Вставьте ссылку от админа (например, из WhatsApp) или просто код фирмы.',
+  inviteMsg:'Привет! Здесь за 1 минуту создаёшь аккаунт для раздачи флаеров – только имя, номер и город: {link}' });
