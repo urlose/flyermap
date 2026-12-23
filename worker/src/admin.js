@@ -1099,13 +1099,18 @@ async function viewHelpInbox(showDone){
     toast(t('saved')); viewHelpInbox(showDone);
   });
 }
+// cards: open orders first, the nearest deadline on top (no deadline: after them); finished ones after, the latest first (23.12.2026)
+const dueKey = tk => String(tk.deadline || tk.work_date || '').slice(0, 10);
+const byDue = (a, b) => { const ao = a.status !== 'open', bo = b.status !== 'open'; if(ao !== bo) return ao - bo;
+  const da = dueKey(a), db = dueKey(b); if(!da || !db) return !da - !db || String(b.created_at).localeCompare(String(a.created_at));
+  return ao ? db.localeCompare(da) : da.localeCompare(db) || String(b.created_at).localeCompare(String(a.created_at)); };
 function viewTasks(){
   const opts = k => [...new Set(A.tasks.map(x => x[k]).filter(Boolean))].sort();
   const sel = (id, label, list, cur) => `<div><label class="f" for="${id}">${esc(label)}</label><select class="in small" id="${id}"><option value="">${esc(t('fAll'))}</option>${list.map(v => `<option ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>`;
   const card = tk => { const [k, txt] = taskState(tk); return `<button class="card acc ${accOf(k)} task-card ${k === 'done' ? 'is-done' : k === 'cancel' ? 'is-cancel' : ''}" data-id="${tk.id}"><div class="tc-main"><b>${k === 'done' ? `<span class="done-ic">${ICONS.check}</span>` : k === 'cancel' ? `<span class="done-ic">${ICONS.close}</span>` : ''}${esc(tk.title)}</b>
     <div class="tc-meta">${coName(tk.company_id) ? `<i>${ICONS.users}${esc(coName(tk.company_id))}</i>` : ''}<i class="due-${dueInfo(tk).cls}">${ICONS.calendar}${esc(tk.deadline || tk.status === 'done' ? dueInfo(tk).txt : tk.work_date ? fmtDay(tk.work_date) : dueInfo(tk).txt)}</i>${A.lateTasks && A.lateTasks.has(tk.id) ? `<i class="err">${esc(t('lateBadge'))}</i>` : ''}${tk.district || tk.city_name ? `<i>${ICONS.pin}${esc([tk.district, tk.city_name].filter(Boolean).join(', '))}</i>` : ''}${tk.flyers ? `<i>${ICONS.mail}${esc(fmtN(tk.flyers))}</i>` : ''}<i>${ICONS.users}${(tk.task_workers || []).length}</i></div>
     ${statusPill(k, txt)}</div>${ICONS.chevron}</button>`; };
-  const f = A.filter, qn = String(f.q || '').toLowerCase().trim(), list = A.tasks.filter(taskMatches).filter(tk => !qn || (tk.title + ' ' + (tk.city_name || '') + ' ' + (tk.district || '')).toLowerCase().includes(qn)).sort((a, b) => (a.status !== 'open') - (b.status !== 'open'));
+  const f = A.filter, qn = String(f.q || '').toLowerCase().trim(), list = A.tasks.filter(taskMatches).filter(tk => !qn || (tk.title + ' ' + (tk.city_name || '') + ' ' + (tk.district || '')).toLowerCase().includes(qn)).sort(byDue);
   A.tSort = A.tSort || { by:'deadline', dir:'asc' };
   const ps = id => (A.planStat && A.planStat.get(id)) || { n:0, done:0, free:0 };
   const taskTable = rows => tableHtml('tTable', [
@@ -1124,7 +1129,7 @@ function viewTasks(){
     <div class="pad">
       <div id="helpBox"></div>
       ${firmTodo ? `<button class="warnbox firm-todo" id="firmTodo">${esc(!firmComplete(A.company) ? t('firmMissing') : t('firmAvvMissing'))} ›</button>` : ''}
-      <div class="kpis">${[['open', 'k-info', nOpen, t('fOpen')], ['live', 'k-ok', nLive, t('stLive')], ['done', 'k-neutral', nDone, t('fDone')], ['all', 'k-neutral', A.tasks.length, t('fAll')]].map(([k, c, n, l]) => `<button class="kpi ${c} ${f.status === k ? 'on' : ''}" data-st="${f.status === k && k !== 'open' ? 'open' : k}" aria-pressed="${f.status === k}">${k === 'live' ? `<b>${n}</b><span>${esc(l)}</span>` : `<span class="kpi-word">${esc(l)}</span>`}</button>`).join('')}</div>
+      <div class="kpis">${[['open', 'k-info', nOpen, t('fOpen')], ['live', 'k-ok', nLive, t('stLive')], ['done', 'k-neutral', nDone, t('fDone')], ['all', 'k-neutral', A.tasks.length, t('fAll')]].map(([k, c, n, l]) => `<button class="kpi ${c} ${f.status === k ? 'on' : ''}" data-st="${f.status === k && k !== 'open' ? 'open' : k}" aria-pressed="${f.status === k}">${k === 'live' || k === 'open' ? `<b>${n}</b><span>${esc(l)}</span>` : `<span class="kpi-word">${esc(l)}</span>`}</button>`).join('')}</div>
       <div class="list-bar"><div class="searchbox grow"><span class="sb-ic">${ICONS.search}</span><input id="tQ" class="sb-in" placeholder="${esc(t('tSearchPh'))}" value="${esc(f.q || '')}" aria-label="${esc(t('tSearchPh'))}"></div>${viewSwitch('tasks')}</div>
       <details class="filters" ${nf ? 'open' : ''}><summary>${ICONS.sliders}${esc(t('filter'))}${nf ? `<span class="cnt">${nf}</span>` : ''}</summary><div class="f-body">
         <div class="steppers">${sel('fCity', t('fCity'), opts('city_name'), f.city)}${sel('fDist', t('fDistrict'), opts('district'), f.district)}</div>
