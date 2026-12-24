@@ -272,3 +272,4 @@ Object.assign(T.en, { adjBadge:'corrected {m}' });
 Object.assign(T.en, { joinFirm2:'You were invited by {name}. Three fields – done.', joinCity:'Your city (where you can work)',
   haveLink:'I have a link or company code', haveLinkHint:'Paste the link from the admin (e.g. from WhatsApp) or just the company code.',
   inviteMsg:'Hi! Create your flyer distribution account here in 1 minute – just name, mobile number and city: {link}' });
+Object.assign(T.en, { startPoint:'Start point', startAddrLoading:'Looking up address …' });

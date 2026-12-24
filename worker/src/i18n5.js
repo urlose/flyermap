@@ -381,3 +381,6 @@ Object.assign(T.de, { joinFirm2:'Du wurdest von {name} eingeladen. Drei Angaben 
 Object.assign(T.ru, { joinFirm2:'Вас пригласила фирма {name}. Три поля – и готово.', joinCity:'Ваш город (где можете работать)',
   haveLink:'У меня есть ссылка или код фирмы', haveLinkHint:'Вставьте ссылку от админа (например, из WhatsApp) или просто код фирмы.',
   inviteMsg:'Привет! Здесь за 1 минуту создаёшь аккаунт для раздачи флаеров – только имя, номер и город: {link}' });
+// start address on the order (24.12.2026)
+Object.assign(T.de, { startPoint:'Startpunkt', startAddrLoading:'Adresse wird gesucht …' });
+Object.assign(T.ru, { startPoint:'Точка старта', startAddrLoading:'Ищем адрес …' });
