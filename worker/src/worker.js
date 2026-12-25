@@ -14,7 +14,7 @@ import { amountFieldHtml, bindAmount, sendHelp } from './helpform.js';
 import { introOnce, introVideo } from './introview.js';
 import { viewMyWork } from './myhistory.js';
 import { t, I } from './i18n.js';
-import { NATIVE, PRIVACY_URL, sb, store, rpc, errText, deMobile, $, esc, css, hav, fmtDist, fmtHm, fmtN, fmtTime, fmtDay, loopPath } from './core.js';
+import { NATIVE, PRIVACY_URL, sb, store, rpc, errText, deMobile, $, esc, css, hav, fmtDist, fmtHm, fmtN, fmtTime, fmtDay, loopPath, startAddress, mapsSearch } from './core.js';
 import { waVerify } from './auth.js';
 import { UI, ICONS, shell, setLoc, getLoc, prefetchRoute, plain, topbar, bindBack, makeMap, dot, fit, drawJumps, rideMinOf, ridesOf, modal, confirmBox, reasonBox, toast, cityPicker, langSwitch, themeSwitch, statusPill, emptyState, avatar, every } from './ui.js';
 
@@ -573,6 +573,7 @@ function viewTaskDetail(task){
       <div class="info">
         <div><span>${esc(t('route'))}</span><b>${esc(task._zone ? task._base.title : task.title)}</b></div>
         <div><span>${esc(t('place'))}</span><b>${esc([task.district, task.city_name].filter(Boolean).join(', ') || '—')}</b></div>
+        ${task.start_lat != null ? `<div><span>${esc(t('startPoint'))}</span><b><a class="start-addr" data-sa="${task.start_lat},${task.start_lng}" target="_blank" rel="noopener" href="${mapsSearch(task.start_lat, task.start_lng)}">${esc(t('startAddrLoading'))}</a></b></div>` : ''}
         ${task.deadline ? `<div><span>${esc(t('deadlineW'))}</span><b>${esc(fmtDay(task.deadline))}</b></div>` : ''}
         <div><span>${esc(t('dates'))}</span><b>${esc(taskDates(task))}</b></div>
         ${plan ? `<div><span>${esc(t('mailboxes'))}</span><b>${esc(t('mbApprox', { n:fmtN(plan.mailboxes || 0) }))}</b></div>
@@ -613,6 +614,7 @@ function viewTaskDetail(task){
   const base = drawTaskBase(m, task), { b } = base; fit(m, b, 16);
   if(task._zone) (task._base.others || []).filter(o => o.place && o.place === plan.place && o.path && o.path.length > 1).forEach(o => L.polyline(Planner.pathRuns(o.path), { color:'#64748B', weight:3, opacity:.45, dashArray:'4 6', interactive:false }).addTo(m));   // the colleague's part of the same place, faded
   if(!task._zone && plan && st !== 'open') colleagueToggle(m, task, () => (W.route && W.route.task && W.route.task.id === task.id && W.prev ? [W.prev] : []), '#tdMap');
+  document.querySelectorAll('[data-sa]').forEach(a => { const [la, ln] = a.dataset.sa.split(',').map(Number); startAddress(la, ln).then(v => { a.textContent = v || `${la.toFixed(5)}, ${ln.toFixed(5)}`; }); });   // start address (24.12.2026)
   if($('#go')) $('#go').onclick = () => beginRoute(task);
   commitNote(rpc, W.token, $('#cmNote'));
   if($('#tdHelp')) $('#tdHelp').onclick = () => viewHelp(plan.id, () => viewTaskDetail(task));

@@ -6,7 +6,7 @@ import { applyRole, isCoord, isLead, leadErr, leadLogHtml, loadAdmins, adminName
 import { savedMailboxCounts } from './savecounts.js';
 import { loadOutcomes, loadSolutionRefs, outcomeHtml, solutionBtnHtml, bindSolutionBtns, viewSolutions } from './solutions.js';
 import { t, I } from './i18n.js';
-import { sb, store, $, esc, css, hav, fmtDist, fmtH, fmtHm, fmtN, fmtDay, fmtDT, ago, waLink, telLink, loopPath, deMobile, loc, reversePlace, placeArea, errText } from './core.js';
+import { sb, store, $, esc, css, hav, fmtDist, fmtH, fmtHm, fmtN, fmtDay, fmtDT, ago, waLink, telLink, loopPath, deMobile, loc, reversePlace, startAddress, mapsSearch, placeArea, errText } from './core.js';
 import { groupIcon, cityPicker } from './ui.js';
 import { UI, ICONS, shell, setLoc, getLoc, plain, topbar, bindBack, makeMap, dot, labelIcon, fit, drawJumps, rideMinOf, ridesOf, modal, confirmBox, toast, searchField, langSwitch, themeSwitch, statusPill, emptyState, avatar, every, personIcon, secNav } from './ui.js';
 import { legalLinks, bindLegal } from './legalview.js';
@@ -2202,6 +2202,7 @@ async function viewTask(id){
         <div class="ov-t" id="tFlRow" ${tk.flyers_done != null ? '' : 'style="display:none"'}><span>${esc(t('handedLbl'))} <button class="link" id="tFlEdit" style="font-size:12px">${esc(t('adjust'))}</button></span><b id="tFl">${tk.flyers_done != null ? '≈ ' + fmtN(tk.flyers_done) + (tk.flyers ? ' / ' + fmtN(tk.flyers) : '') : ''}</b>${tk.flyers_done != null ? `<small>${esc(t('flDoneManual', { d:fmtDT(tk.flyers_done_at) }))}${(A.live || []).some(r => r.task_id === tk.id) ? ' · ' + esc(t('stillWorking')) : ''}</small>` : ''}</div>
         <div class="ov-t"><span>${esc(t('hoursLbl'))}</span><b id="tHrs">${taskHours(plans, routes)}</b></div>
         ${ov(t('walkedLbl'), esc(fmtDist(walked)), '')}
+        <div class="ov-t ov-wide"><span>${esc(t('startPoint'))}</span><b><a id="tStartAddr" target="_blank" rel="noopener" href="${mapsSearch(tk.start_lat, tk.start_lng)}">${esc(t('startAddrLoading'))}</a></b></div>
         ${ov(t('place'), esc([tk.district, tk.city_name].filter(Boolean).join(', ') || '—'), esc(fmtDay(tk.work_date)))}
         ${ov(t('flyers'), tk.flyers ? esc(fmtN(tk.flyers)) : '–', estMb ? esc(t('mbApprox', { n:fmtN(estMb) })) : '')}
         ${routeM ? ov(t('dist2'), esc(fmtDist(routeM)), '') : ''}
@@ -2282,6 +2283,7 @@ async function viewTask(id){
     a.href = url; a.download = 'FlyerMap-Kundengebiet.geojson'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  startAddress(tk.start_lat, tk.start_lng).then(a => { const el = $('#tStartAddr'); if(el) el.textContent = a || `${(+tk.start_lat).toFixed(5)}, ${(+tk.start_lng).toFixed(5)}`; });
   const m = makeMap($('#tMap'), [tk.start_lat, tk.start_lng], 14);
   let b = L.latLngBounds([[tk.start_lat, tk.start_lng]]);
   if(tk.zone_polygon){ const z = L.polygon(tk.zone_polygon, { color:css('--brand'), weight:2, fillOpacity:.06, interactive:false }).addTo(m); b = z.getBounds(); }

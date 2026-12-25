@@ -98,6 +98,30 @@ export async function reversePlace(lat, lng){
   return [part && part !== town ? part : '', town].filter(Boolean).join(', ') || null;
 }
 
+// street address of an order's start ("Haeberlinstraße 1, 70563 Stuttgart"), shown to admin and workers (24.12.2026). Orders keep only
+// the coordinates, so the address is looked up once per point (Photon reverse) and kept on the phone.
+const _addr = new Map();
+export async function startAddress(lat, lng){
+  if(lat == null || lng == null) return null;
+  const k = (+lat).toFixed(5) + ',' + (+lng).toFixed(5);
+  if(_addr.has(k)) return _addr.get(k);
+  try{ const c = localStorage.getItem('addr:' + k); if(c){ _addr.set(k, c); return c; } }catch{}
+  const job = (async () => {
+    try{
+      const r = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&lang=de&limit=1`); if(!r.ok) return null;
+      const f = ((await r.json()).features || [])[0]; if(!f) return null;
+      const p = f.properties, town = p.city || p.town || p.village || p.county || '';
+      const street = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : '';
+      const name = p.name && p.name !== p.street && p.name !== town && p.osm_key !== 'place' && p.osm_key !== 'highway' ? p.name : '';
+      const line = [name, street || (p.osm_key === 'highway' ? p.name : ''), [p.postcode, town].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+      if(line){ try{ localStorage.setItem('addr:' + k, line); }catch{} }
+      return line || null;
+    }catch{ return null; }
+  })();
+  _addr.set(k, job); const v = await job; _addr.set(k, v); if(!v) _addr.delete(k); return v;
+}
+export const mapsSearch = (lat, lng) => `https://www.google.com/maps/search/?api=1&query=${(+lat).toFixed(6)}%2C${(+lng).toFixed(6)}`;
+
 /* ---------- walking zone (Valhalla) ---------- */
 export function circlePoly(lat, lng, meters, n = 48){ const o = []; for(let i = 0; i < n; i++){ const a = i / n * 2 * Math.PI; o.push([lat + meters/111320*Math.cos(a), lng + meters/(111320*Math.cos(lat*Math.PI/180))*Math.sin(a)]); } return o; }
 export async function isochrone(lat, lng, min){
