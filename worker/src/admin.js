@@ -651,7 +651,7 @@ const gpsLine = (g, ll, w = 3) => { const parts = splitJumps(ll); if(!parts.leng
 // The way is drawn exactly like a track (no text on the map); a tap on the line says that it was added by hand – it is no GPS recording.
 const handTracks = (p, ids) => ((p && p.skipped) || []).filter(x => x && !x.removed && x.track && /^Admin/.test(x.by || '') && Array.isArray(x.pts) && x.pts.length > 1 && (!ids || ids.has(x.track.route)));
 const handLine = (g, x, w = 3) => { L.polyline(x.pts, { color:'#111827', weight:w + 3, opacity:.45, lineJoin:'round', interactive:false }).addTo(g);
-  L.polyline(x.pts, { color:GPS, weight:w, opacity:1, lineJoin:'round', className:'hand-track' }).bindTooltip(t('handTrack') + (x.why ? ' · ' + x.why : ''), { sticky:true }).addTo(g); };
+  L.polyline(x.pts, { color:GPS, weight:w, opacity:1, lineJoin:'round', className:'hand-track' }).bindTooltip(esc(t('handTrack', { n:x.track.by || 'Admin' })), { sticky:true }).addTo(g); };
 // Keep the same route colour across days. Patterns distinguish the day layers.
 const routeColor = color => color || '#2563EB';
 const dayPatterns = [
