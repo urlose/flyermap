@@ -647,6 +647,11 @@ const workDaysTo = dl => { if(!dl) return null; let n = 0; for(let x = plusDays(
 const DRIVE_C = () => css('--color-drive') || '#7C3AED';   // driving (> 14 km/h): violet, dashed (token)
 const driveLine = (g, ll, w = 3) => ll.length > 1 ? L.polyline(ll, { color:DRIVE_C(), weight:w, opacity:.95, dashArray:'8 6', lineJoin:'round' }).bindTooltip(t('driveTip', { km:fmtDist(ll.reduce((x, q, k) => x + (k ? hav(ll[k-1][0], ll[k-1][1], q[0], q[1]) : 0), 0)) }), { sticky:true }).addTo(g) : null;
 const gpsLine = (g, ll, w = 3) => { const parts = splitJumps(ll); if(!parts.length) return null; L.polyline(parts, { color:'#111827', weight:w + 3, opacity:.45, lineJoin:'round' }).addTo(g); return L.polyline(parts, { color:GPS, weight:w, opacity:1, lineJoin:'round' }).addTo(g); };
+// 26.12.2026 (Asad, Hamburg): the phone was dead, the admin checked the proof and closed the checkpoints (entry with track:{route}).
+// The way is shown as a solid line like a track, but white (GPS is yellow), and the map says that it was added by hand – it is no GPS recording.
+const handTracks = (p, ids) => ((p && p.skipped) || []).filter(x => x && !x.removed && x.track && /^Admin/.test(x.by || '') && Array.isArray(x.pts) && x.pts.length > 1 && (!ids || ids.has(x.track.route)));
+const handLine = (g, x, w = 3) => { L.polyline(x.pts, { color:'#111827', weight:w + 3, opacity:.45, lineJoin:'round', interactive:false }).addTo(g);
+  L.polyline(x.pts, { color:'#FFFFFF', weight:w, opacity:1, lineJoin:'round', className:'hand-track' }).bindTooltip(t('handTrack') + (x.why ? ' · ' + x.why : ''), { sticky:true }).addTo(g); };
 // Keep the same route colour across days. Patterns distinguish the day layers.
 const routeColor = color => color || '#2563EB';
 const dayPatterns = [
@@ -700,7 +705,7 @@ async function viewDayMap(routeId, back, keep){
     title:nameOf(r.worker_id), anonTitle:t('rvDistributor'), hasNames:true,
     lines:[d0.toLocaleDateString(loc(), { weekday:'long', day:'2-digit', month:'2-digit', year:'numeric' }) + ' · ' + hhmm(r.started_at) + '–' + (r.ended_at ? hhmm(r.ended_at) : t('active')), placeTxt(r)],
     get stats(){ return [[t('rvDist'), fmtDist(r.distance_m || 0)], [t('rvWork'), fmtHm(workMin(r)) + ' ' + t('h')], brkMin(r) >= 1 ? [t('pauseLbl'), fmtHm(brkMin(r)) + ' ' + t('h')] : null, fl != null ? [t('rvFlyers'), '≈ ' + fmtN(fl)] : null, pct != null ? [t('rvDayShare'), pct + ' %'] : null, pctAll != null ? [t('rvDayShare2'), pctAll + ' %'] : null]; },
-    note:[r.track_deleted_at ? t('trackDeleted') : (ll.length < 2 ? t('rvNoTrack') : ''), tgNote].filter(Boolean).join(' '),
+    note:[r.track_deleted_at ? t('trackDeleted') : (ll.length < 2 ? t('rvNoTrack') : ''), handTracks(pl, ids).length ? t('handTrackNote') : '', tgNote].filter(Boolean).join(' '),
     layers:[
       { key:'plan', label:pl ? t('rvPlan') : '', on:!!pl, add:g => { if(!pl || !pl.path || pl.path.length < 2) return;
         const ds = (pl.days || []).length > 1 ? pl.days : [{ i0:0, i1:pl.path.length - 1 }];
@@ -708,7 +713,8 @@ async function viewDayMap(routeId, back, keep){
       // the driven parts of the track (> 14 km/h): own switch, under what is done
       { key:'jumps', label:sp.drive.length ? t('tripsAll') : '', add:g => sp.drive.forEach(a => driveLine(g, a)) },
       // one layer: everything done on this route – this day, earlier days and colleagues alike
-      { key:'done', label:runs.length || runsPrev.length || ll.length > 1 ? t('rvDone') : '', add:g => { [...runsPrev, ...runs, ...(pl ? offRoute(wr, [pl]) : [])].forEach(x => L.polyline(x, { color:GREEN_C(), weight:8, opacity:.9, lineJoin:'round', lineCap:'round' }).addTo(g));
+      { key:'done', label:runs.length || runsPrev.length || ll.length > 1 || handTracks(pl, ids).length ? t('rvDone') : '', add:g => { [...runsPrev, ...runs, ...(pl ? offRoute(wr, [pl]) : [])].forEach(x => L.polyline(x, { color:GREEN_C(), weight:8, opacity:.9, lineJoin:'round', lineCap:'round' }).addTo(g));
+        handTracks(pl, ids).forEach(x => { L.polyline(x.pts, { color:GREEN_C(), weight:8, opacity:.9, lineJoin:'round', lineCap:'round' }).addTo(g); handLine(g, x); });
         // the GPS track belongs to it (one switch)
         if(ll.length < 2) return;
         wr.forEach(a => { if(a.length > 1) gpsLine(g, a); });
@@ -940,7 +946,7 @@ async function viewTaskMap(id, back, keep){
   };
   let names = true, redrawLive = null, m = null;
   const opts = {
-    view:keep, get note(){ return loading ? t('rvLoading') : ''; },
+    view:keep, get note(){ return loading ? t('rvLoading') : (plans || []).some(p => handTracks(p).length) ? t('handTrackNote') : ''; },
     title:tk.title, hasNames:true, onNames:v => { names = v; if(redrawLive) redrawLive(); },
     lines:[[tk.district, tk.city_name].filter(Boolean).join(', '), tk.work_date ? fmtDay(tk.work_date) : ''],
     get stats(){ return [tk.flyers ? [t('flyers'), fmtN(tk.flyers)] : null, manFl ? [t('rvFlyers'), '≈ ' + fmtN(tk.flyers_done)] : hasFl ? [t('rvFlyers'), '≈ ' + fmtN(flAll)] : null, [t('rvDist'), fmtDist(walked)], allM ? [t('rvDayShare2'), Math.round(100 * doneM / allM) + ' %'] : null, days ? [t('rvDays'), String(days)] : null]; },
@@ -965,7 +971,8 @@ async function viewTaskMap(id, back, keep){
       ...((plans || []).some(p => (p.path || []).some(q => q[2] === 1)) || (routes || []).length ? [{ key:'jumps', label:t('tripsAll'), add:g => { (plans || []).filter(p => !replaced(p)).forEach(p => drawJumps(g, p.path, (tk.travel || (tk.bike ? 'bike' : 'bus')), rideMinOf(plans), ridesOf([p]))); drives.forEach(ll => driveLine(g, ll, 2.5)); } }] : []),
       // one switch: what is done (green) together with the GPS tracks it comes from
       { key:'done', label:t('rvDone'), add:g => { res.forEach(x => x.runs.forEach(run => L.polyline(run, { color:GREEN_C(), weight:7, opacity:.9, lineJoin:'round', lineCap:'round' }).addTo(g))); offRuns.forEach(run => L.polyline(run, { color:GREEN_C(), weight:7, opacity:.9, lineJoin:'round', lineCap:'round' }).addTo(g));
-        tracks.forEach(ll => { if(ll.length > 1) gpsLine(g, ll, 2.5); }); } },
+        tracks.forEach(ll => { if(ll.length > 1) gpsLine(g, ll, 2.5); });
+        (plans || []).forEach(p => handTracks(p).forEach(x => handLine(g, x, 2.5))); } },
       ...((plans || []).some(p => workerSkips(p).length) ? [{ key:'skip', label:t('rvSkipped'), add:g => drawSkips(g, plans, () => viewTaskMap(id, back, m && m.rvState())) }] : []),
       { key:'cp', label:t('checkpoints'), on:false, add:g => res.forEach(({ p, cps }) => replaced(p) || cps.forEach(c => cpAdmin(c, routeColor(p.color), (p.days || []).length > 1, p, () => viewTaskMap(id, back, m && m.rvState())).addTo(g))) },
       // a tap on "Wo gerade" moves the map to the people: the ones walking right now, else the last known positions
