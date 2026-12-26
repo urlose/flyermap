@@ -648,10 +648,10 @@ const DRIVE_C = () => css('--color-drive') || '#7C3AED';   // driving (> 14 km/h
 const driveLine = (g, ll, w = 3) => ll.length > 1 ? L.polyline(ll, { color:DRIVE_C(), weight:w, opacity:.95, dashArray:'8 6', lineJoin:'round' }).bindTooltip(t('driveTip', { km:fmtDist(ll.reduce((x, q, k) => x + (k ? hav(ll[k-1][0], ll[k-1][1], q[0], q[1]) : 0), 0)) }), { sticky:true }).addTo(g) : null;
 const gpsLine = (g, ll, w = 3) => { const parts = splitJumps(ll); if(!parts.length) return null; L.polyline(parts, { color:'#111827', weight:w + 3, opacity:.45, lineJoin:'round' }).addTo(g); return L.polyline(parts, { color:GPS, weight:w, opacity:1, lineJoin:'round' }).addTo(g); };
 // 26.12.2026 (Asad, Hamburg): the phone was dead, the admin checked the proof and closed the checkpoints (entry with track:{route}).
-// The way is shown as a solid line like a track, but white (GPS is yellow), and the map says that it was added by hand – it is no GPS recording.
+// The way is drawn exactly like a track (no text on the map); a tap on the line says that it was added by hand – it is no GPS recording.
 const handTracks = (p, ids) => ((p && p.skipped) || []).filter(x => x && !x.removed && x.track && /^Admin/.test(x.by || '') && Array.isArray(x.pts) && x.pts.length > 1 && (!ids || ids.has(x.track.route)));
 const handLine = (g, x, w = 3) => { L.polyline(x.pts, { color:'#111827', weight:w + 3, opacity:.45, lineJoin:'round', interactive:false }).addTo(g);
-  L.polyline(x.pts, { color:'#FFFFFF', weight:w, opacity:1, lineJoin:'round', className:'hand-track' }).bindTooltip(t('handTrack') + (x.why ? ' · ' + x.why : ''), { sticky:true }).addTo(g); };
+  L.polyline(x.pts, { color:GPS, weight:w, opacity:1, lineJoin:'round', className:'hand-track' }).bindTooltip(t('handTrack') + (x.why ? ' · ' + x.why : ''), { sticky:true }).addTo(g); };
 // Keep the same route colour across days. Patterns distinguish the day layers.
 const routeColor = color => color || '#2563EB';
 const dayPatterns = [
@@ -705,7 +705,7 @@ async function viewDayMap(routeId, back, keep){
     title:nameOf(r.worker_id), anonTitle:t('rvDistributor'), hasNames:true,
     lines:[d0.toLocaleDateString(loc(), { weekday:'long', day:'2-digit', month:'2-digit', year:'numeric' }) + ' · ' + hhmm(r.started_at) + '–' + (r.ended_at ? hhmm(r.ended_at) : t('active')), placeTxt(r)],
     get stats(){ return [[t('rvDist'), fmtDist(r.distance_m || 0)], [t('rvWork'), fmtHm(workMin(r)) + ' ' + t('h')], brkMin(r) >= 1 ? [t('pauseLbl'), fmtHm(brkMin(r)) + ' ' + t('h')] : null, fl != null ? [t('rvFlyers'), '≈ ' + fmtN(fl)] : null, pct != null ? [t('rvDayShare'), pct + ' %'] : null, pctAll != null ? [t('rvDayShare2'), pctAll + ' %'] : null]; },
-    note:[r.track_deleted_at ? t('trackDeleted') : (ll.length < 2 ? t('rvNoTrack') : ''), handTracks(pl, ids).length ? t('handTrackNote') : '', tgNote].filter(Boolean).join(' '),
+    note:[r.track_deleted_at ? t('trackDeleted') : (ll.length < 2 ? t('rvNoTrack') : ''), tgNote].filter(Boolean).join(' '),
     layers:[
       { key:'plan', label:pl ? t('rvPlan') : '', on:!!pl, add:g => { if(!pl || !pl.path || pl.path.length < 2) return;
         const ds = (pl.days || []).length > 1 ? pl.days : [{ i0:0, i1:pl.path.length - 1 }];
@@ -946,7 +946,7 @@ async function viewTaskMap(id, back, keep){
   };
   let names = true, redrawLive = null, m = null;
   const opts = {
-    view:keep, get note(){ return loading ? t('rvLoading') : (plans || []).some(p => handTracks(p).length) ? t('handTrackNote') : ''; },
+    view:keep, get note(){ return loading ? t('rvLoading') : ''; },
     title:tk.title, hasNames:true, onNames:v => { names = v; if(redrawLive) redrawLive(); },
     lines:[[tk.district, tk.city_name].filter(Boolean).join(', '), tk.work_date ? fmtDay(tk.work_date) : ''],
     get stats(){ return [tk.flyers ? [t('flyers'), fmtN(tk.flyers)] : null, manFl ? [t('rvFlyers'), '≈ ' + fmtN(tk.flyers_done)] : hasFl ? [t('rvFlyers'), '≈ ' + fmtN(flAll)] : null, [t('rvDist'), fmtDist(walked)], allM ? [t('rvDayShare2'), Math.round(100 * doneM / allM) + ' %'] : null, days ? [t('rvDays'), String(days)] : null]; },
