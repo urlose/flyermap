@@ -385,5 +385,5 @@ Object.assign(T.ru, { joinFirm2:'Вас пригласила фирма {name}. 
 Object.assign(T.de, { startPoint:'Startpunkt', startAddrLoading:'Adresse wird gesucht …' });
 Object.assign(T.ru, { startPoint:'Точка старта', startAddrLoading:'Ищем адрес …' });
 // way added by the admin after the phone failed (26.12.2026)
-Object.assign(T.de, { handTrack:'Spur nachgetragen', handTrackNote:'Gestrichelte Spur: Handy ausgefallen, Weg vom Admin geprüft und nachgetragen.' });
-Object.assign(T.ru, { handTrack:'След внесён вручную', handTrackNote:'Пунктирный след: телефон не работал, путь проверен и внесён админом.' });
+Object.assign(T.de, { handTrack:'Spur nachgetragen', handTrackNote:'Weiße Spur: Handy ausgefallen, Weg vom Admin geprüft und nachgetragen.' });
+Object.assign(T.ru, { handTrack:'След внесён вручную', handTrackNote:'Белый след: телефон не работал, путь проверен и внесён админом.' });

@@ -648,10 +648,10 @@ const DRIVE_C = () => css('--color-drive') || '#7C3AED';   // driving (> 14 km/h
 const driveLine = (g, ll, w = 3) => ll.length > 1 ? L.polyline(ll, { color:DRIVE_C(), weight:w, opacity:.95, dashArray:'8 6', lineJoin:'round' }).bindTooltip(t('driveTip', { km:fmtDist(ll.reduce((x, q, k) => x + (k ? hav(ll[k-1][0], ll[k-1][1], q[0], q[1]) : 0), 0)) }), { sticky:true }).addTo(g) : null;
 const gpsLine = (g, ll, w = 3) => { const parts = splitJumps(ll); if(!parts.length) return null; L.polyline(parts, { color:'#111827', weight:w + 3, opacity:.45, lineJoin:'round' }).addTo(g); return L.polyline(parts, { color:GPS, weight:w, opacity:1, lineJoin:'round' }).addTo(g); };
 // 26.12.2026 (Asad, Hamburg): the phone was dead, the admin checked the proof and closed the checkpoints (entry with track:{route}).
-// The way is shown like a track but dashed, and the map says that it was added by hand – it is no GPS recording.
+// The way is shown as a solid line like a track, but white (GPS is yellow), and the map says that it was added by hand – it is no GPS recording.
 const handTracks = (p, ids) => ((p && p.skipped) || []).filter(x => x && !x.removed && x.track && /^Admin/.test(x.by || '') && Array.isArray(x.pts) && x.pts.length > 1 && (!ids || ids.has(x.track.route)));
 const handLine = (g, x, w = 3) => { L.polyline(x.pts, { color:'#111827', weight:w + 3, opacity:.45, lineJoin:'round', interactive:false }).addTo(g);
-  L.polyline(x.pts, { color:GPS, weight:w, opacity:1, dashArray:'7 6', lineJoin:'round', className:'hand-track' }).bindTooltip(t('handTrack') + (x.why ? ' · ' + x.why : ''), { sticky:true }).addTo(g); };
+  L.polyline(x.pts, { color:'#FFFFFF', weight:w, opacity:1, lineJoin:'round', className:'hand-track' }).bindTooltip(t('handTrack') + (x.why ? ' · ' + x.why : ''), { sticky:true }).addTo(g); };
 // Keep the same route colour across days. Patterns distinguish the day layers.
 const routeColor = color => color || '#2563EB';
 const dayPatterns = [
