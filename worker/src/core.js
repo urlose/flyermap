@@ -1,5 +1,5 @@
 import { Preferences } from '@capacitor/preferences';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { createClient } from '@supabase/supabase-js';
 import { t, I } from './i18n.js';
 
@@ -18,7 +18,19 @@ export const store = {
 
 /* ---------- worker API (token based) ---------- */
 export class ApiError extends Error {}
+// Android slows down requests of the web view after 5 minutes in the background (screen off): the track of a session goes out
+// over the native side there (27.12.2026). Any trouble with it: the normal way below; sending the same points twice is harmless.
+const TRACK_RPC = ['push_points2', 'pause_route', 'resume_route'];
+async function nativeRpc(fn, body){
+  const r = await CapacitorHttp.post({ url:`${SB_URL}/rest/v1/rpc/${fn}`, headers:{ apikey:SB_KEY, Authorization:'Bearer ' + SB_KEY, 'Content-Type':'application/json' }, data:body, connectTimeout:15000, readTimeout:20000 });
+  let data = r.data; if(typeof data === 'string'){ try{ data = data ? JSON.parse(data) : null; }catch{ data = null; } }
+  return { ok:r.status >= 200 && r.status < 300, data };
+}
 export async function rpc(fn, body){
+  if(TRACK_RPC.includes(fn) && Capacitor.getPlatform() === 'android'){
+    let n = null; try{ n = await nativeRpc(fn, body); }catch{}
+    if(n){ if(!n.ok) throw new ApiError((n.data && n.data.message) || 'net'); return n.data; }
+  }
   let r;
   try{
     r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, { method:'POST', headers:{ apikey:SB_KEY, Authorization:'Bearer ' + SB_KEY, 'Content-Type':'application/json' }, body:JSON.stringify(body) });
