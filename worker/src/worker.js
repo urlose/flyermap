@@ -74,11 +74,14 @@ export async function flush(){
   try{
     const r = W.route;
     if(!r.id){ r.id = await rpc('start_route', { p_token:W.token, p_task_id:r.taskId, p_started_at:new Date(r.startedAt).toISOString(), p_plan_id:r.planId || null, p_device:await deviceId() }); await saveRoute(); }
+    let whole = false;
     const pushUpTo = async limit => {
       while(W.queue.length && (limit == null || Date.parse(W.queue[0].t) < limit)){
         const batch = []; for(const p of W.queue){ if(batch.length >= 300 || (limit != null && Date.parse(p.t) >= limit)) break; batch.push(p); }
         const res = await rpc('push_points2', { p_token:W.token, p_route_id:r.id, p_points:batch });
         if(res && res.state === 'taken'){ after = () => routeTaken(); throw 'stop'; }
+        // after a silence the first batch can be short: before the track is given up, all of it is shown to the server once
+        if(res && res.state === 'paused' && !whole && limit == null && W.queue.length > batch.length){ whole = true; continue; }
         if(res && res.state === 'paused'){ after = () => routeAutoPaused(Date.parse(res.paused_at)); throw 'stop'; }
         if(res && res.near) warnTogether(res.near);
         W.queue.splice(0, batch.length); await store.set('queue', W.queue);
