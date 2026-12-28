@@ -3,6 +3,7 @@ import { t, I } from './i18n.js';
 import { sb, store, errText, $, esc, PRIVACY_URL, deMobile } from './core.js';
 import { legalLinks, bindLegal, legalModal } from './legalview.js';
 import { UI, plain, cityPicker, langSwitch, toast, modal } from './ui.js';
+import { inviteCode } from './invite.js';
 import { acceptToken } from './worker.js';
 import { loadAdmin } from './adminload.js';
 // the admin part is loaded when it is needed (see adminload.js); without signal the first time, nothing happens but a hint
@@ -101,7 +102,7 @@ export function viewLogin(){
     const m = modal(`<h2>${esc(t('haveLink'))}</h2><p class="muted small">${esc(t('haveLinkHint'))}</p>
       <input class="in" id="lkIn" autocomplete="off" placeholder="https://…/app/?konto=…"><button class="btn primary" id="lkGo">${esc(t('haveLinkGo'))}</button><div class="err" id="lkErr"></div>`);
     m.querySelector('#lkGo').onclick = async () => {
-      const v = m.querySelector('#lkIn').value.trim(), neu = (v.match(/[?&]neu=([A-Za-z0-9]+)/) || v.match(/^([A-Za-z0-9]{6,12})$/) || [])[1];   // the link or just the firm code
+      const v = m.querySelector('#lkIn').value.trim(), neu = inviteCode(v);   // the (short) link or just the firm code
       if(neu){ m.remove(); return viewJoinLink(neu); }   // invitation link of a firm pasted in the installed app
       const id = (v.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [])[0];
       if(!id){ m.querySelector('#lkErr').textContent = t('haveLinkBad'); return; }
