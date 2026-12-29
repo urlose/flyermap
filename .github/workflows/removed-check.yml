@@ -1,0 +1,17 @@
+# Progress and "Noch offen" with removed sections, and the track upload: runs on every pull request, so an old mistake does not come back.
+name: Progress and track test
+on:
+  pull_request:
+    paths: ['worker/src/**', 'admin/planner.js', 'test/removed.mjs', 'test/track-upload.mjs', 'worker/capacitor.config.json', '.github/workflows/removed-check.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node test/removed.mjs
+      - run: node test/track-upload.mjs

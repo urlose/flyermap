@@ -16,7 +16,7 @@ import { loadWorkerStats, okBadge, shortLine, workerStatsHtml, bindWorkerStats, 
 window.addEventListener('fm-open-task', e => viewTask(e.detail, () => viewStats()));
 import { makePlanEngine, setStampClient, tileStamp } from './planengine.js';
 import { openMapView } from './routeview.js';
-import { checkpoints, addSkips, dayProgress, makeNav, removedOf, keptBoxes, effPct, removedLen, cutRemoved, cpEntries, twinSegs, segPts } from './nav.js';
+import { checkpoints, addSkips, dayProgress, restOf, makeNav, removedOf, keptBoxes, effPct, removedLen, cutRemoved, cpEntries, twinSegs, segPts } from './nav.js';
 import { compare as zensusCompare, diffPct as zensusDiff, censusPlaces, MIN_HH } from './zensus.js';
 // census line: official households next to our mailbox estimate; more than 25 % apart is marked
 const zensusHtml = c => { const d = zensusDiff(c); return d == null ? '' : `${esc(t('zLine', { hh:fmtN(c.households) }))} · <i class="zd ${Math.abs(d) > 25 ? 'err' : ''}" >${esc(t('zDiff', { d:(d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d) }))}</i>`; };
@@ -2487,9 +2487,8 @@ async function viewTask(id){
     { const L = Math.max(0, (p.length_m || 0) - removedLen(p)); PROG._d = (PROG._d || 0) + effPct(tr, p) * L; PROG._l = (PROG._l || 0) + L; if(PROG._l) { PROG.r = PROG._d / PROG._l; showProg(); } }
     // per day: done or how far; and what is still open (what a new worker gets)
     try{
-      const ds = p.days && p.days.length > 1 ? p.days : [{ minutes:p.minutes, length_m:p.length_m }], dp = p.days && p.days.length > 1 ? dayProgress(p, tr) : [tr.pct()];
-      dp.forEach((x, k) => { const el = $('#dp' + p.idx + '_' + k); if(el) el.textContent = x >= 95 ? ' · ✓ ' + t('dayDone') : ' · ' + Math.round(x) + ' % · ' + t('openH', { h:fmtHm((ds[k].minutes || 0) * (1 - x / 100)) }); });
-      const restMin = ds.reduce((a, d, k) => a + (d.minutes || 0) * (dp[k] >= 95 ? 0 : 1 - (dp[k] || 0) / 100), 0), restM = ds.reduce((a, d, k) => a + (d.length_m || 0) * (dp[k] >= 95 ? 0 : 1 - (dp[k] || 0) / 100), 0);
+      const rest = restOf(p, tr), restMin = rest.min, restM = rest.m, dp = rest.days.map(x => x.pct);
+      rest.days.forEach((x, k) => { const el = $('#dp' + p.idx + '_' + k); if(el) el.textContent = x.pct >= 95 ? ' · ✓ ' + t('dayDone') : ' · ' + x.pct + ' % · ' + t('openH', { h:fmtHm(x.min) }); });
       const re = $('#prest' + p.idx); if(re) re.textContent = restMin > 1 ? t('restLine', { km:fmtDist(restM), h:fmtHm(restMin) }) : t('restNone');
       const rb = $('#pred' + p.idx); if(rb && restMin > 1 && dp.some(x => x > 0)) rb.classList.remove('hidden');
     }catch{}   // also streets of this route walked by somebody else
