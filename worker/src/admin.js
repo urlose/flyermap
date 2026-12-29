@@ -1342,6 +1342,7 @@ function viewCreate(edit){
   const createSheet = $('#cSheet');
   const alive = () => createSheet.isConnected;
   const sheet = html => { const el = $('#cSheet'); if(el) el.innerHTML = html; };
+  if(window.__req) window.__redrawSheet = () => renderSheet();   // browser test only: a redraw from the background
   function progress(tok, mode = ''){
     const started = Date.now();
     let stage = 'calculating';
@@ -1611,7 +1612,23 @@ function viewCreate(edit){
   const canReach = k => k === 1 || (!!d.start && (k <= 3 || (!!d.plan && !d.busy)));
   const goStep = k => { if(!canReach(k)) return; saved = keep(); d.step = k; const sh = $('#cSheet'); if(sh && k >= 2) sh.classList.add('tall'); renderSheet();
     if(k >= 2 && d.start){ if(!d.loaded) loadArea(); else if(!d.busy && (!d.plan || d.dirty)) recompute(); } };
+  // 29.12.2026: the form is drawn again whenever something arrives in the background (place name, plan, suggestions). A value that is
+  // being typed right then was thrown away with the old field: it goes into the new field, with cursor, and counts when the field is left.
+  let typing = null;   // the field with typed text that did not count yet (no "change" event so far)
+  createSheet.addEventListener('input', e => { if(e.target.id && e.target.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea')) typing = e.target; }, true);
+  createSheet.addEventListener('change', e => { if(typing === e.target) typing = null; }, true);
   function renderSheet(){
+    const old = typing && typing === document.activeElement && createSheet.contains(typing) ? typing : null, val = old && old.value;
+    let sel = null; if(old) try{ sel = [old.selectionStart, old.selectionEnd]; }catch{}
+    typing = null;
+    drawSheet();
+    const el = old && document.getElementById(old.id); if(!el || el === old || el.disabled) return;
+    el.focus({ preventScroll:true }); el.value = val; typing = el;
+    if(sel && sel[0] != null) try{ el.setSelectionRange(sel[0], sel[1]); }catch{}
+    // the browser reports no "change" for a value set by code: do it when the field is left without more typing
+    el.addEventListener('blur', () => { if(typing === el && el.isConnected) el.dispatchEvent(new Event('change', { bubbles:true })); }, { once:true });
+  }
+  function drawSheet(){
     if(!alive()) return;
     if($('#cWz')) saved = keep();
     saveDraft();

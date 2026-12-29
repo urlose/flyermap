@@ -287,8 +287,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(name+': reopening restores the selected car mode', await pg.locator('#cBudgetMode').inputValue()==='drive');
     ok(name+': reopening restores the drive time limit', await pg.evaluate(()=>+document.getElementById('cDriveMin').value===12));
     ok(name+': new order saves and reopens with 7,5 net hours', tk?.work_hours === 7.5 && tk?.work_days === 2 && await pg.locator('#cHours').inputValue() === '7.5');
-    await pg.locator('#cHours').fill('8');
-    await pg.locator('#cHours').press('Tab');
+    // 29.12.2026: the form is drawn again while a number is being typed (a place name or a plan arrives) – the number must not get lost
+    await pg.locator('#cHours').click(); await pg.locator('#cHours').fill('8');
+    await pg.evaluate(()=>{ window.__oldHours=document.getElementById('cHours'); window.__redrawSheet(); });
+    ok(name+': a number being typed survives a redraw of the form', await pg.evaluate(()=>{ const e=document.getElementById('cHours'); return e!==window.__oldHours && e.value==='8' && document.activeElement===e; }));
+    await pg.keyboard.press('Tab');
     ok(name+': replan uses 8 h × 2 people × 2 days and the 360 min order limit', !!await waitLimit(1920, 360));
 
     await pg.evaluate(()=>document.querySelector('[data-step="3"]').click());
