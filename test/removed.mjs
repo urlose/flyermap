@@ -26,8 +26,9 @@ for(const wr of [false, true]){   // the admin page does not mark removed sectio
   const who = wr ? 'distributor' : 'admin', one = { path, length_m:2200, minutes:30, skipped:plan.skipped, days:[{ i0:0, i1:200, length_m:2200, minutes:60 }] };
   let r = restOf(one, fresh(one, wr));
   ok(near(r.m, 1100, 40) && near(r.min, 30, 1), who + ': half removed, nothing walked = half open (' + Math.round(r.m) + ' m, ' + Math.round(r.min) + ' min)');
+  // ±70 m: the tracker reaches up to 25 m past each end of the walked and of the removed piece
   const w = fresh(one, wr); w.addTrack(path.slice(0, 51)); r = restOf(one, w);
-  ok(near(r.m, 550, 50) && near(r.min, 15, 2), who + ': half of the rest walked (' + Math.round(r.m) + ' m)');
+  ok(near(r.m, 550, 70) && near(r.min, 15, 3), who + ': half of the rest walked (' + Math.round(r.m) + ' m)');
   w.addTrack(path.slice(50, 101)); r = restOf(one, w);
   ok(r.m === 0 && r.min === 0 && r.days[0].pct >= 95, who + ': the kept half walked = nothing open');
   const two = { ...one, days:[{ i0:0, i1:100, length_m:1100, minutes:30 }, { i0:100, i1:200, length_m:1100, minutes:30 }] };
