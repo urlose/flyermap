@@ -100,39 +100,46 @@ const notCut=await run({budget:{...args.budget,radiusKm:10,cap:{target:50,places
 assert.equal(notCut.mailboxes,10); assert.equal(notCut.budget.cap.cut,false);
 console.log('Print run below the full plan OK');
 
-// Connected street (18.11.2026): main town 50 at the start, village 1 km on: houses with 25 and 4. Print run 54 ->
-// 50 + 4: the 25 house is skipped, the route still walks past it to the 4 house.
+// Smaller print run with a village (rule of 01.12.2026, flyercap.mjs): a place is taken whole – also when that goes up to 15 %
+// over the print run –, cut only when a real part of it is left (>= 150 mailboxes and >= 30 %), otherwise left out completely.
+const cellsAt=(...ms)=>ms.flatMap(m=>{ const [a,b]=cellOf(...point(m)); return [a,b]; });
+const planned=c=>Object.fromEntries(c.budget.cap.places.map(x=>[x.id,x.planned]));
+const reach=c=>Math.max(...c.routes.flatMap(r=>r.path.map(p=>distanceM(start,p))));
+// main town (one house of `main`) at the start, a street without houses, the village street from 1 km on with [metre, mailboxes]
+const line=(main,end,houses)=>{ const P=[start,point(100),point(1000),point(end)], sum=houses.reduce((a,h)=>a+h[1],0);
+  return {pts:P,edges:[{a:0,b:1,len:100,coords:[P[0],P[1]],mb:main,boxes:[point(50).concat(main)]},
+    {a:1,b:2,len:900,coords:[P[1],P[2]],mb:0,boxes:[]},
+    {a:2,b:3,len:end-1000,coords:[P[2],P[3]],mb:sum,boxes:houses.map(([m,n])=>point(m).concat(n))}],
+    adj:[[{e:0,to:1}],[{e:0,to:0},{e:1,to:2}],[{e:1,to:1},{e:2,to:3}],[{e:2,to:2}]],radius:3000,usable:main+sum,mailboxes:main+sum,street_m:end}; };
+const place=(id,...ms)=>({id,lat:point(ms[0])[0],lng:start[1],cells:cellsAt(...ms)});
+const capped2=(target,places)=>run({budget:{...args.budget,radiusKm:5,cap:{target,places}}});
 {
-  const P=[start,point(100),point(1000),point(1100)];
-  const E=[{a:0,b:1,len:100,coords:[P[0],P[1]],mb:50,boxes:[point(50).concat(50)]},
-           {a:1,b:2,len:900,coords:[P[1],P[2]],mb:0,boxes:[]},
-           {a:2,b:3,len:100,coords:[P[2],P[3]],mb:29,boxes:[point(1020).concat(25),point(1080).concat(4)]}];
-  const g2={pts:P,edges:E,adj:[[{e:0,to:1}],[{e:0,to:0},{e:1,to:2}],[{e:1,to:1},{e:2,to:3}],[{e:2,to:2}]],radius:2000,usable:79,mailboxes:79,street_m:1100};
-  Planner.loadForFlyers=async()=>g2;
-  const cellsAt=m=>{ const [a,b]=cellOf(...point(m)); return [a,b]; };
-  const places=[{id:'M',lat:point(50)[0],lng:start[1],cells:cellsAt(50)},{id:'V',lat:point(1050)[0],lng:start[1],cells:[...cellsAt(1020),...cellsAt(1080)]}];
-  const fullC=await run({budget:{...args.budget,radiusKm:5}});
-  assert.equal(fullC.mailboxes,79,'full plan: 50 + 25 + 4');
-  const c54=await run({budget:{...args.budget,radiusKm:5,cap:{target:54,places}}});
-  const by=Object.fromEntries(c54.budget.cap.places.map(x=>[x.id,x.planned]));
-  assert.equal(c54.mailboxes,54,'50 + 4: '+c54.mailboxes);
-  assert.deepEqual(by,{M:50,V:4});
-  const far=Math.max(...c54.routes.flatMap(r=>r.path.map(p=>distanceM(start,p))));
-  assert.ok(far>=1079,'the route reaches the second house: '+far);
-  assert.ok(c54.routes.flatMap(r=>r.boxes).every(b=>b[2]!==25),'the 25 house is not delivered');
-  console.log('Connected street: 50 + 4 with the route past the skipped house OK');
+  Planner.loadForFlyers=async()=>line(50,1100,[[1020,25],[1080,4]]);
+  const places=[place('M',50),place('V',1020,1080)];
+  assert.equal((await run({budget:{...args.budget,radiusKm:5}})).mailboxes,79,'full plan: 50 + 25 + 4');
+  let c=await capped2(54,places);
+  assert.deepEqual(planned(c),{M:50,V:0},'only 4 flyers left for a village of 29: no trip for one house');
+  assert.ok(reach(c)<1000,'the route does not go to the village: '+reach(c));
+  c=await capped2(70,places);
+  assert.deepEqual(planned(c),{M:50,V:29},'9 over a print run of 70 (<= 15 %): the village whole');
+  console.log('Village whole or not at all OK');
 }
-// Same, but the village street is a long sparse dead end (1,5 km, after the cut 4 mailboxes = 2,7 per km): the normal
+// The village is cut (160 left of 410): the house of 250 near the start does not fit and is skipped, the route still walks past
+// it to the house of 160.
+{
+  Planner.loadForFlyers=async()=>line(1000,1100,[[1020,250],[1080,160]]);
+  const c=await capped2(1160,[place('M',50),place('V',1020,1080)]);
+  assert.deepEqual(planned(c),{M:1000,V:160});
+  assert.ok(reach(c)>=1079,'the route reaches the second house: '+reach(c));
+  assert.ok(c.routes.flatMap(r=>r.boxes).every(b=>b[2]!==250),'the house of 250 is not delivered');
+  console.log('Connected street with the route past the skipped house OK');
+}
+// A small village kept whole at a long sparse street (4 mailboxes on 1,5 km), the village behind it is left out: the normal
 // near-first filter skips such streets as isolated; in the print-run re-plan the kept house must still be delivered.
 {
-  const P=[start,point(100),point(1000),point(2500)];
-  const E=[{a:0,b:1,len:100,coords:[P[0],P[1]],mb:50,boxes:[point(50).concat(50)]},
-           {a:1,b:2,len:900,coords:[P[1],P[2]],mb:0,boxes:[]},
-           {a:2,b:3,len:1500,coords:[P[2],P[3]],mb:29,boxes:[point(1020).concat(25),point(2480).concat(4)]}];
-  Planner.loadForFlyers=async()=>({pts:P,edges:E,adj:[[{e:0,to:1}],[{e:0,to:0},{e:1,to:2}],[{e:1,to:1},{e:2,to:3}],[{e:2,to:2}]],radius:3000,usable:79,mailboxes:79,street_m:2500});
-  const cellsAt=m=>{ const [a,b]=cellOf(...point(m)); return [a,b]; };
-  const places=[{id:'M',lat:point(50)[0],lng:start[1],cells:cellsAt(50)},{id:'V',lat:point(1050)[0],lng:start[1],cells:[...cellsAt(1020),...cellsAt(2480)]}];
-  const c=await run({budget:{...args.budget,radiusKm:5,cap:{target:54,places}}});
-  assert.deepEqual(Object.fromEntries(c.budget.cap.places.map(x=>[x.id,x.planned])),{M:50,V:4},'kept house on a sparse dead end delivered');
+  Planner.loadForFlyers=async()=>line(50,2700,[[2480,4],[2680,25]]);
+  const c=await capped2(54,[place('M',50),place('V',2480),place('W',2680)]);
+  assert.deepEqual(planned(c),{M:50,V:4,W:0},'kept house on a sparse dead end delivered');
+  assert.ok(reach(c)>=2470,'the route reaches it: '+reach(c));
   console.log('Sparse dead end in the print-run re-plan OK');
 }
