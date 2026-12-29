@@ -127,6 +127,25 @@ export function dayProgress(plan, tracker){
   return cnt.map(([d, n, r]) => n ? Math.round(100 * d / n) : r ? 100 : 0);
 }
 
+// 29.12.2026: what is still to do – the ONE calculation for "Noch offen" (order page of the admin and of the distributor).
+// Removed sections are neither open nor done (before: Eisfeld showed 25 km open, almost all of it removed by the admin).
+// days[k] = { pct, m, min } – progress of the day, metres and minutes left; from 95 % on a day is done. m / min = the sums.
+// length_m of a plan and of its days is the length as planned. minutes: removing lowers plan.minutes, but not the minutes of the days.
+export function restOf(plan, tracker){
+  const nav = makeNav(plan), multi = !!(plan.days && plan.days.length > 1), mask = anyRemoved(plan) ? removedMask(plan) : null;
+  const src = multi ? plan.days : [plan], cnt = src.map(() => ({ all:0, kept:0, done:0 }));
+  for(let i = 0; i < tracker.samples.length; i++){
+    const c = cnt[multi ? nav.dayAt(nav.posOf[i]) : 0]; if(!c) continue;
+    c.all++; if(mask && mask[i]) continue;
+    c.kept++; if(tracker.isDone(i)) c.done++;
+  }
+  const days = cnt.map((c, k) => {
+    const pct = c.kept ? Math.round(100 * c.done / c.kept) : c.all ? 100 : 0, open = pct >= 95 ? 0 : c.kept - c.done;
+    return { pct, m:c.all ? (src[k].length_m || 0) * open / c.all : 0, min:c.all ? (src[k].minutes || 0) * open / (multi ? c.all : c.kept || 1) : 0 };
+  });
+  return { days, m:days.reduce((a, d) => a + d.m, 0), min:days.reduce((a, d) => a + d.min, 0) };
+}
+
 // Re-route the rest of a working day from where the walker is: the walker took their own way, so the open streets of the
 // day are put into a new order. The streets of the whole plan form the network (walking along streets of another day is
 // allowed); greedy: always the nearest open street next, open streets passed on the way count as done, at the end back to

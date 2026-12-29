@@ -3,7 +3,7 @@ import { registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import Planner from '../../admin/planner.js';
 import { loadColleagues, drawColleagues, nearestColleagueOpen } from './colleagues.js';
-import { makeNav, dayProgress, nearestOpen, rerouteDay, stepsFromPath, checkpoints, addSkips, openStraight, pieceAt, piecesBoxes, pickReserve, insertDetour, cutRemoved } from './nav.js';
+import { makeNav, dayProgress, restOf, nearestOpen, rerouteDay, stepsFromPath, checkpoints, addSkips, openStraight, pieceAt, piecesBoxes, pickReserve, insertDetour, cutRemoved } from './nav.js';
 import { REASONS, faqFor } from './help.js';
 import { drawPieces, legendHtml, arrowsAlong, drawCps, showCp, ROUTE_C } from './routedraw.js';
 import { openMapView } from './routeview.js';
@@ -626,9 +626,7 @@ function viewTaskDetail(task){
   if(plan && plan.path && plan.path.length > 1 && st !== 'declined'){   // what of the route is already walked (by anybody) and what is still open
     showTaskProgress(m, task, base, $('#tdLegend'), (tr, prev) => {
       if(!prev) return;
-      const multi = plan.days && plan.days.length > 1, ds = multi ? plan.days : [{ minutes:plan.minutes, length_m:plan.length_m }], dp = multi ? dayProgress(plan, tr) : [tr.pct()];
-      const part = (k, v) => v * (dp[k] >= 95 ? 0 : 1 - (dp[k] || 0) / 100);
-      const restMin = ds.reduce((a, d, k) => a + part(k, d.minutes || 0), 0), restM = ds.reduce((a, d, k) => a + part(k, d.length_m || 0), 0);
+      const multi = plan.days && plan.days.length > 1, rest = restOf(plan, tr), restMin = rest.min, restM = rest.m, dp = rest.days.map(x => x.pct);
       const row = $('#tdRest'); if(row && dp.some(x => x > 0)){ row.hidden = false; row.querySelector('b').textContent = restMin > 1 ? '≈ ' + fmtDist(restM) : t('restNone'); }
       if(!multi || st !== 'accepted') return;
       const pc = dayProgress(plan, tr); pc.forEach((p, k) => { const el = $('#dp' + k); if(el) el.innerHTML = p >= 95 ? statusPill('ok', t('stDone')) : p ? '· ' + p + '%' : ''; });
