@@ -156,7 +156,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await go('task/t2', '#tNav');
     ok(name + ': admin: edit available', await vis('#tEdit') || await vis('#tEdit2'));
     await go('settings', '#setNav');
-    ok(name + ': admin: list of admins and coordinators with role switch', await vis('#adminsCard') && /Kemal/.test(await pg.evaluate(() => document.getElementById('adminsCard').innerText)) && await vis('[data-role="c9"][data-to="admin"]'));
+    ok(name + ': admin: list of admins and coordinators with role switch', await vis('#adminsCard') && /Kemal/.test(await pg.evaluate(() => document.getElementById('adminsCard').innerText)) && await vis('select[data-role="c9"]') &&
+      await pg.evaluate(() => { const r = document.querySelector('select[data-role="c9"]'); return r.value === 'coordinator' && [...r.options].map(o => o.value).join() === 'admin,coordinator,lead'; }));   // a list with three roles since 01.12.2026 (team lead)
     await pg.evaluate(() => document.getElementById('tInv').click()); await until(() => !!document.getElementById('invRole'), 10000);
     ok(name + ': admin invitation asks for role and name', await vis('#invRole') && await vis('#invName'));
     await pg.evaluate(() => { document.getElementById('invE').value = '+49 170 1234567'; const r = document.getElementById('invRole'); r.value = 'coordinator'; r.dispatchEvent(new Event('change')); document.getElementById('invName').value = 'Leyla'; document.getElementById('invB').click(); });

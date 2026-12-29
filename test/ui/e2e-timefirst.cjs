@@ -168,11 +168,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     });
     const waitLimit = (team, max) => until(({team,max}) => window.__limits.some(x => x.team === team && x.max === max && x.actual <= max), 180000, {team,max});
     await pg.locator('#cMin').click();
+    // visible, inside the screen and not covering the collapse button (since 05.12.2026 it has its own row below the button)
     const measureStatus = () => pg.evaluate(() => {
       const status = document.getElementById('cBusy'), toggle = document.getElementById('cMin');
       const a = status.getBoundingClientRect(), b = toggle.getBoundingClientRect(), style = getComputedStyle(status);
       return !status.hidden && a.width > 0 && a.height > 0 && a.left >= 0 && a.right <= innerWidth &&
-        a.right <= b.left && style.display !== 'none' && style.color !== style.backgroundColor &&
+        (a.right <= b.left || a.top >= b.bottom) && style.display !== 'none' && style.color !== style.backgroundColor &&
         /\d+ s$/.test(status.textContent);
     });
     for(const width of [1440, 375]){
