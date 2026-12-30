@@ -82,11 +82,11 @@ Object.assign(T.en, {
   budgetAutoWalk:'Automatic: this order can be completed on foot.', budgetAutoMixed:'Automatic: {n} car trip(s) planned.'
 });
 // Texts: villages of a drive-time plan, chosen by the admin (10.12.2026)
-Object.assign(T.de, { plTitle:'Orte im Plan', plHint:'Mit ✕ nimmst du ein Dorf heraus, mit „Ort hinzufügen“ kommt eins dazu. Hinzugefügte Orte werden direkt nach dem Hauptort geplant. Die Route wird sofort neu berechnet.',
+Object.assign(T.de, { plTitle:'Orte im Plan', plHint:'Mit ✕ nimmst du ein Dorf heraus, mit „Ort hinzufügen“ kommt eins dazu. Beim Herausnehmen bleibt der Rest der Route, wie er ist. Beim Hinzufügen wird neu berechnet, der Ort kommt direkt nach dem Hauptort.',
   plMain:'Hauptort', plVillage:'{min} Min. Fahrt · ≈ {hh} Haushalte', plDrop:'Herausnehmen', plDropped:'Herausgenommen', plOut:'wird nicht geplant', plBack:'Wieder aufnehmen' });
-Object.assign(T.ru, { plTitle:'Места в плане', plHint:'✕ — убрать деревню, «Добавить место» — добавить. Добавленные места планируются сразу после главного города. Маршрут пересчитывается сразу.',
+Object.assign(T.ru, { plTitle:'Места в плане', plHint:'✕ — убрать деревню, «Добавить место» — добавить. Если убрать, остальной маршрут не меняется. Если добавить, маршрут пересчитывается, место идёт сразу после главного города.',
   plMain:'Главный город', plVillage:'{min} мин. езды · ≈ {hh} домохозяйств', plDrop:'Убрать', plDropped:'Убраны', plOut:'не планируется', plBack:'Вернуть' });
-Object.assign(T.en, { plTitle:'Places in the plan', plHint:'✕ takes a village out, “Add place” adds one. Added places are planned right after the main town. The route is recalculated at once.',
+Object.assign(T.en, { plTitle:'Places in the plan', plHint:'✕ takes a village out, “Add place” adds one. Taking one out leaves the rest of the route as it is. Adding one calculates again; the place comes right after the main town.',
   plMain:'Main town', plVillage:'{min} min drive · ≈ {hh} households', plDrop:'Take out', plDropped:'Taken out', plOut:'not planned', plBack:'Take back in' });
 Object.assign(T.de, { plNoWalk:'kein Fußweg vom Hauptort, nur Landstraße – Anfahrt mit dem Auto', plNoWalkShort:'kein Fußweg' });
 Object.assign(T.ru, { plNoWalk:'нет пешей дороги от города, только шоссе – доезд на машине', plNoWalkShort:'нет пешей дороги' });

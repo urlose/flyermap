@@ -30,6 +30,7 @@ import { STATS } from './stats.js';
 import { dayKey, pauseFull, workMin, groupDays, placeTxt, hhmm, brkMin, brkTxt, adjTxt, dayLine, daysSum } from './workdays.js';
 import { createHighlighter, keyOf, nameShown as nameShownOf } from './sugmap.js';
 import { planRows } from './budgetplan.js';
+import { dropPlaces as cutPlaces, sameVillage } from './planedit.js';
 import { atomicReplan } from './replan.js';
 import { customerGeoJSON } from './customerexport.js';
 import './i18n_cap.js';
@@ -1416,8 +1417,24 @@ function viewCreate(edit){
     if(!d.loaded){ d.busy = false; renderSheet(); return; }
     recompute();
   }
+  // 30.12.2026 (Asad): ✕ / ↩ on a place do not calculate again. d.cut = { base, assign, list }: the plan as calculated and what was taken
+  // out of it since; every ✕ / ↩ cuts the base anew. False = not possible (a calculation is running, old plan): the caller calculates.
+  function applyCut(list){
+    if(!d.plan || d.busy || !d.loaded || !d.start) return false;
+    const c = d.cut || { base:d.plan, assign:{ ...d.assign }, kept:d.plan.routes.map((_, i) => i) };
+    if(d.cut) for(const [i, w] of Object.entries(d.assign)) if(c.kept[i] != null) c.assign[c.kept[i]] = w;   // people chosen in the meantime
+    // names found for the plan on screen (geocoder) belong to the base as well: compared by the census id, by name only without one
+    const res = list.length ? cutPlaces(c.base, list, startArr()) : { plan:c.base, kept:c.base.routes.map((_, i) => i) };
+    if(!res) return false;
+    c.list = list; c.kept = res.kept; d.cut = c;
+    d.plan = res.plan; d.assign = {}; res.kept.forEach((i, k) => { if(c.assign[i]) d.assign[k] = c.assign[i]; });
+    if(d.plan !== c.base) d.plan.capacity = Planner.capacity(d.plan.per_worker.map((m, i) => ({ idx:i, minutes:m })), d.plan.mailboxes, { hoursPerDay:d.hours, days:d.days });
+    const v = d.keepView; d.keepView = true; draw(); d.keepView = v; renderSheet();   // the map stays where the admin is looking
+    return true;
+  }
   async function recompute(){
     if(!d.start || !alive()) return;
+    d.cut = null;
     if(d.step < 2){ d.dirty = true; renderSheet(); return; }   // still entering the data: plan later
     d.dirty = false;
     if(!d.loaded){ renderSheet(); return; }
@@ -1491,7 +1508,8 @@ function viewCreate(edit){
       used.add(unique);
       names.set(village.name, unique);
     }
-    if(!names.size || !sheetAtLookup?.isConnected || token !== d.token || d.plan !== plan) return;
+    const cutFrom = d.cut && d.cut.base === plan;   // places were taken out while the names were looked up: rename the plan they came from, cut again
+    if(!names.size || !sheetAtLookup?.isConnected || token !== d.token || (d.plan !== plan && !cutFrom)) return;
     const rename = name => names.get(name) || name;
     const renameList = name => name?.split(' + ').map(rename).join(' + ');
     for(const route of plan.routes){
@@ -1504,6 +1522,7 @@ function viewCreate(edit){
       jump.to = rename(jump.to);
     }
     for(const item of [...villages, ...plan.split]) item.name = rename(item.name);
+    if(cutFrom && applyCut(d.cut.list)) return;
     draw();
     renderSheet();
   }
@@ -1977,13 +1996,17 @@ ${d.budget.on && d.budget.strategy === 'near-first' ? '' : `      <label class="
     if(addrSf){ addrSf.bind(); const ai = $('#cAddr'); if(ai && d.place) ai.value = d.place.name + (d.place.sub ? ', ' + d.place.sub : ''); }
     bindStudio();
     document.querySelectorAll('[data-vdrop]').forEach(b => b.onclick = () => { const v = plVillages(d.plan)[+b.dataset.vdrop]; if(!v) return;
-      saved = keep(); d.dropPlaces = [...(d.dropPlaces || []), { name:v.name, cid:v.cid, lat:v.lat, lng:v.lng }]; sugHl.clear(); d.dirty = true; recompute(); });
-    document.querySelectorAll('[data-vback]').forEach(b => b.onclick = () => { saved = keep(); d.dropPlaces = (d.dropPlaces || []).filter((_, k) => k !== +b.dataset.vback); d.dirty = true; recompute(); });
+      saved = keep(); d.dropPlaces = [...(d.dropPlaces || []), { name:v.name, cid:v.cid, lat:v.lat, lng:v.lng }]; sugHl.clear();
+      if(!applyCut([...((d.cut || {}).list || []), v])){ d.dirty = true; recompute(); } });
+    document.querySelectorAll('[data-vback]').forEach(b => b.onclick = () => { saved = keep(); const x = (d.dropPlaces || [])[+b.dataset.vback], cl = (d.cut || {}).list || [];
+      d.dropPlaces = (d.dropPlaces || []).filter((_, k) => k !== +b.dataset.vback);
+      if(!(cl.some(y => sameVillage(x, y)) && applyCut(cl.filter(y => !sameVillage(x, y))))){ d.dirty = true; recompute(); } });
     // ✕ on a place added by hand: in the drive-time / automatic plan it is also TAKEN OUT – a village inside the walking map would
     // otherwise stay in the plan (11.12.2026, Ederen); ↩ brings it back
     document.querySelectorAll('[data-srm]').forEach(b => b.onclick = () => { saved = keep(); const x = d.side.splice(+b.dataset.srm, 1)[0];
       if(x && d.budget.on && d.budget.strategy === 'near-first' && roadModeOn()) d.dropPlaces = [...(d.dropPlaces || []), { name:x.name, cid:x.cid, lat:x.lat, lng:x.lng }];
-      sugHl.clear(); d.autoPicked = true; recompute(); });
+      sugHl.clear(); d.autoPicked = true;
+      if(!(x && roadModeOn() && applyCut([...((d.cut || {}).list || []), x]))) recompute(); });
     document.querySelectorAll('[data-scnt]').forEach(input => input.onchange = () => {
       const x = d.side[+input.dataset.scnt], n = Math.round(+input.value);
       if(!x || !Number.isFinite(n) || n < 30 || n > 100000){ renderSheet(); return; }

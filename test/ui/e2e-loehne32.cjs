@@ -102,6 +102,23 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(800); await pg.evaluate(() => document.getElementById('fullMap')._map.setZoom(13)); await sleep(800);
     await pg.screenshot({ path:path.join(OUT, 'step4-excluded.png') });
   }
+  // 30.12.2026 (Nittenau): ✕ on a place takes only that place out of the plan, ↩ puts it back – no calculation either way; PC and phone
+  await pg.evaluate(() => document.querySelector('[data-step="3"]')?.click()); await sleep(1000);
+  const vp = pg.viewportSize();
+  for(const [width, height] of [[1440, 900], [375, 812]]){
+    await pg.setViewportSize({ width, height }); await sleep(500);
+    const state = () => pg.evaluate(() => ({ plans:window.__plans.length, busy:!document.getElementById('cBusy').hidden, rows:document.querySelectorAll('[data-vdrop]').length, back:document.querySelectorAll('[data-vback]').length,
+      mb:+(document.querySelector('.budget-box .cov-n b')?.textContent || '').replace(/\D/g, ''), next:!document.getElementById('cNext').disabled }));
+    const s0 = await state(), tap = async sel => { await pg.locator(sel).scrollIntoViewIfNeeded(); await pg.locator(sel).click(); };
+    await tap('[data-vdrop="0"]'); const s1 = await state(); await sleep(2500); const s2 = await state();
+    ok('✕ takes the place out at once, nothing is calculated (' + width + ' px)', s0.rows > 1 && s1.rows === s0.rows - 1 && s1.back === s0.back + 1 && s1.mb > 0 && s1.mb < s0.mb && !s1.busy && s1.next && s2.plans === s0.plans && s2.mb === s1.mb, JSON.stringify([s0, s1, s2]));
+    await tap('[data-vdrop="0"]'); const s3 = await state();
+    ok('a second place out as well (' + width + ' px)', s3.rows === s0.rows - 2 && s3.mb < s1.mb && !s3.busy && s3.plans === s0.plans, JSON.stringify(s3));
+    await pg.screenshot({ path:path.join(OUT, 'places-out-' + width + '.png') });
+    await tap('[data-vback="0"]'); await tap('[data-vback="0"]'); await sleep(1500); const s4 = await state();
+    ok('↩ brings back the same plan, nothing is calculated (' + width + ' px)', s4.rows === s0.rows && s4.mb === s0.mb && !s4.busy && s4.plans === s0.plans, JSON.stringify(s4));
+  }
+  await pg.setViewportSize(vp);
   ok('no browser JavaScript errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   ok('only the recorded Löhne squares were used (no Overpass)', served.size > 0, 'squares ' + served.size + (blocked.length ? ' (car map: ' + [...new Set(blocked)].join(',') + ')' : ''));
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ results, secs }, null, 1));
