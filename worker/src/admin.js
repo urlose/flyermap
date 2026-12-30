@@ -30,6 +30,7 @@ import { STATS } from './stats.js';
 import { dayKey, pauseFull, workMin, groupDays, placeTxt, hhmm, brkMin, brkTxt, adjTxt, dayLine, daysSum } from './workdays.js';
 import { createHighlighter, keyOf, nameShown as nameShownOf } from './sugmap.js';
 import { planRows } from './budgetplan.js';
+import { tripsLeft, minutesAt } from './trips.js';
 import { dropPlaces as cutPlaces, sameVillage } from './planedit.js';
 import { atomicReplan } from './replan.js';
 import { customerGeoJSON } from './customerexport.js';
@@ -970,7 +971,7 @@ async function viewTaskMap(id, back, keep){
           : [{ key:'plan', label:t('rvPlan'), add:g => { drawDay(g, 0); start(g); } }];
       })(),
       // driving: planned changes of place and the parts of the GPS tracks that were driven (> 14 km/h) - one switch, under what is done
-      ...((plans || []).some(p => (p.path || []).some(q => q[2] === 1)) || (routes || []).length ? [{ key:'jumps', label:t('tripsAll'), add:g => { (plans || []).filter(p => !replaced(p)).forEach(p => drawJumps(g, p.path, (tk.travel || (tk.bike ? 'bike' : 'bus')), rideMinOf(plans), ridesOf([p]))); drives.forEach(ll => driveLine(g, ll, 2.5)); } }] : []),
+      ...((plans || []).some(p => (p.path || []).some(q => q[2] === 1)) || (routes || []).length ? [{ key:'jumps', label:t('tripsAll'), add:g => { (plans || []).filter(p => !replaced(p)).forEach(p => { const tl = tripsLeft(p); drawJumps(g, tl.path, (tk.travel || (tk.bike ? 'bike' : 'bus')), rideMinOf(plans), tl.rides); }); drives.forEach(ll => driveLine(g, ll, 2.5)); } }] : []),
       // one switch: what is done (green) together with the GPS tracks it comes from
       { key:'done', label:t('rvDone'), add:g => { res.forEach(x => x.runs.forEach(run => L.polyline(run, { color:GREEN_C(), weight:7, opacity:.9, lineJoin:'round', lineCap:'round' }).addTo(g))); offRuns.forEach(run => L.polyline(run, { color:GREEN_C(), weight:7, opacity:.9, lineJoin:'round', lineCap:'round' }).addTo(g));
         tracks.forEach(ll => { if(ll.length > 1) gpsLine(g, ll, 2.5); });
@@ -2176,7 +2177,7 @@ function editTaskSheet(tk, plans, routes){
     const q = Math.max(200, Math.round(+mo.querySelector('#eQuota').value || 2000));
     if(q !== (tk.quota_m30 || 2000)) for(const p of plans || []){
       const mm = (len, mb) => Math.round((len || 0) / q * 30 + (mb || 0) * Planner.BOX_SEC / 60);   // walking at the quota + seconds per mailbox (as the planner)
-      await sb.from('task_plans').update({ minutes:mm(p.length_m, p.mailboxes), days:Array.isArray(p.days) ? p.days.map(x => ({ ...x, minutes:mm(x.length_m, x.mailboxes) })) : p.days }).eq('id', p.id);
+      await sb.from('task_plans').update({ minutes:minutesAt(p, q, Planner.BOX_SEC), days:Array.isArray(p.days) ? p.days.map(x => ({ ...x, minutes:mm(x.length_m, x.mailboxes) })) : p.days }).eq('id', p.id);
     }
     mo.remove(); await loadTasks(); toast(t('saved')); viewTask(tk.id);
   };
@@ -2341,7 +2342,7 @@ async function viewTask(id){
   (plans || []).forEach(p => { if(!(p.path?.length > 1)) return; const ds = (p.days || []).length > 1 ? p.days : [{ i0:0, i1:p.path.length - 1 }];
     ds.forEach((d, k) => L.polyline(cutRemoved(Planner.pathRuns(p.path.slice(d.i0, d.i1 + 1)), p), { color:routeColor(p.color), weight:4, opacity:.7, dashArray:dayPattern(k).dash }).addTo(m)); });
   drawSkips(m, plans);
-  (plans || []).forEach(p => drawJumps(m, p.path, (tk.travel || (tk.bike ? 'bike' : 'bus')), rideMinOf(plans), ridesOf([p])));
+  (plans || []).forEach(p => { const tl = tripsLeft(p); drawJumps(m, tl.path, (tk.travel || (tk.bike ? 'bike' : 'bus')), rideMinOf(plans), tl.rides); });
   const doneLayer = L.layerGroup().addTo(m);
   L.marker([tk.start_lat, tk.start_lng], { icon:dot('pin-start', 24) }).addTo(m);
   liveWorkers(L.layerGroup().addTo(m), tk, plans, () => true);
