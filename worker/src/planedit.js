@@ -11,7 +11,7 @@ const listOf = plan => { const b = plan && plan.budget; return b ? (b.drive || b
 export const sameVillage = (a, b) => !!(a && b && (a.cid != null && b.cid != null ? String(a.cid) === String(b.cid) : a.name && a.name === b.name));
 
 // shortest way from a to b over the given lines (their points are the crossings); null = not connected
-function wayOver(lines, a, b, snapM){
+export function wayOver(lines, a, b, snapM){
   const key = p => p[0].toFixed(5) + ',' + p[1].toFixed(5), pts = new Map(), adj = new Map();
   const node = p => { const k = key(p); if(!pts.has(k)){ pts.set(k, [p[0], p[1]]); adj.set(k, []); } return k; };
   for(const l of lines) for(let i = 1; i < l.length; i++){ const u = node(l[i - 1]), v = node(l[i]); if(u === v) continue; const d = dist(l[i - 1], l[i]); adj.get(u).push([v, d]); adj.get(v).push([u, d]); }

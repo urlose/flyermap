@@ -1,4 +1,5 @@
 import L from 'leaflet';
+import { tripsLeft } from './trips.js';
 import { registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import Planner from '../../admin/planner.js';
@@ -532,7 +533,7 @@ function drawTaskBase(m, task, dayIdx, dim){
       // pieces reported as not walkable: orange, dashed (they count as handled, the admin decides)
       for(const x of pl.skipped || []) if(x && x.rep && Array.isArray(x.pts) && x.pts.length > 1) L.polyline(x.pts, { color:'#F97316', weight:6, opacity:.95, dashArray:'10 6', lineCap:'round', interactive:false }).addTo(planLine);
       return r; };
-    redraw(null); b = L.latLngBounds(pl.path.map(q => [q[0], q[1]])); drawJumps(m, pl.path, task.travel || (task.bike ? 'bike' : 'bus'), rideMinOf([pl]), ridesOf([pl]));
+    redraw(null); b = L.latLngBounds(pl.path.map(q => [q[0], q[1]])); { const tl = tripsLeft(pl); drawJumps(m, tl.path, task.travel || (task.bike ? 'bike' : 'bus'), rideMinOf([pl]), tl.rides); }
   }
   L.marker([task.start_lat, task.start_lng], { icon:dot('pin-start', 24) }).addTo(m);
   return { b, planLine, redraw };
