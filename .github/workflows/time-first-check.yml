@@ -6,6 +6,7 @@ on:
       - 'worker/src/nearfirst.js'
       - 'worker/src/circlearea.js'
       - 'test/circlearea.mjs'
+      - 'test/drop-place.mjs'
       - 'worker/src/customerexport.js'
       - 'worker/src/plancore.js'
       - 'worker/src/admin.js'
@@ -79,6 +80,7 @@ jobs:
       - run: node test/loehne-fixed.mjs
       - run: node test/nearfirst-service.mjs
       - run: node test/circlearea.mjs
+      - run: node test/drop-place.mjs
       - run: node test/flyercap.mjs
       - run: node test/drivefirst.mjs
       - run: node test/drive-compact.mjs

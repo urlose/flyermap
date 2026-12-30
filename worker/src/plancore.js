@@ -738,9 +738,10 @@ export function createPlanService(cache){
       let villages = [];
       if(budget.listVillages) try{
         const list = await censusPlaces(start[0], start[1], Math.max(3000, Math.min(15000, G.radius || 5000)), { minH:3 }), at = censusAreaIndex(list), home = at(start), cnt = new Map();
-        for(const r of routes) for(const b of r.boxes || []){ const pl = at(b); if(pl && pl !== home) cnt.set(pl, (cnt.get(pl) || 0) + (b[2] || 1)); }
+        const own = new Map();   // the mailboxes of each village (numbers in r.boxes): planedit.js
+        routes.forEach((r, i) => (r.boxes || []).forEach((b, k) => { const pl = at(b); if(!pl || pl === home) return; cnt.set(pl, (cnt.get(pl) || 0) + (b[2] || 1)); if(!own.has(pl)) own.set(pl, routes.map(() => [])); own.get(pl)[i].push(k); }));
         villages = [...cnt].filter(([, c]) => c >= 15).map(([pl, c]) => ({ name:pl.name || ('Ort in ' + String(Math.round(segLen(start, [pl.lat, pl.lng]) / 100) / 10).replace('.', ',') + ' km'),
-          lat:pl.lat, lng:pl.lng, cid:pl.id ?? pl.cid, households:pl.households, planned:Math.round(c), min:null })).sort((a, b) => segLen(start, [a.lat, a.lng]) - segLen(start, [b.lat, b.lng]));
+          lat:pl.lat, lng:pl.lng, cid:pl.id ?? pl.cid, households:pl.households, planned:Math.round(c), min:null, bx:own.get(pl) })).sort((a, b) => segLen(start, [a.lat, a.lng]) - segLen(start, [b.lat, b.lng]));
       }catch{}
       const plan = {
         routes, mailboxes, zone:[], zones:true, merged:true, per_worker, split:[{ name:mainName, flyers:mailboxes, cap:null }],
@@ -1204,7 +1205,8 @@ export function createPlanService(cache){
           }
         }
         const parts=its.map((x,i)=>({place:x.name,part:x.part,i0:starts[i],i1:starts[i]+x.r.path.length-1,
-          mailboxes:Math.round(x.r.mailboxes||0),minutes:Math.round(x.r.minutes||0)}));
+          mailboxes:Math.round(x.r.mailboxes||0),minutes:Math.round(x.r.minutes||0),
+          nb:(x.r.boxes||[]).length,mb:x.r.mailboxes||0,min:x.r.minutes||0,len:x.r.length_m||0,st:x.r.street_m||0}));   // exact share of the part: planedit.js takes a place out without a new calculation
         const transfers=[];
         jumps.forEach((j,i)=>{
           if(j)transfers.push({w,from:i?its[i-1].name:'Start',to:its[i].name,idx:parts[i].i0,km:Math.round(j.km*10)/10,min:j.min,
