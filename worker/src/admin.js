@@ -27,7 +27,7 @@ import { loadStudios, studioBtnHtml, openStudioPicker } from './studios.js';
 import { viewLiveMap, dueInfo, LM } from './livemap.js';
 import { listView, viewSwitch, bindViewSwitch, tableHtml, bindTable } from './tables.js';
 import { STATS } from './stats.js';
-import { dayKey, pauseFull, workMin, groupDays, placeTxt, hhmm, brkMin, brkTxt, adjTxt, dayLine, daysSum } from './workdays.js';
+import { dayKey, pauseMin, workMin, groupDays, placeTxt, hhmm, brkMin, brkTxt, adjTxt, dayLine, daysSum } from './workdays.js';
 import { createHighlighter, keyOf, nameShown as nameShownOf } from './sugmap.js';
 import { planRows } from './budgetplan.js';
 import { tripsLeft, minutesAt } from './trips.js';
@@ -698,7 +698,7 @@ async function viewDayMap(routeId, back, keep){
       for(const id of ids){ const { error } = await sb.rpc('together_undo', { p_route:id, p_undo:!undone }); if(error){ toast(errText(error)); return; } }
       const nv = undone ? sec : 0, delta = nv - (r.together_s || 0);
       r.together_s = nv; (r._routes || []).forEach(x => { x.together_s = tg.filter(y => y.route_id === x.id).reduce((a, y) => a + (undone ? y.seconds : 0), 0); });
-      if(r._min != null){ r._raw -= delta / 60; r._min = Math.max(0, r._raw - pauseFull(r.break_s)); }
+      if(r._min != null){ r._raw -= delta / 60; r._min = Math.max(0, r._raw - pauseMin(r.break_s)); }
       viewDayMap(routeId, back);
     } };
   }
@@ -921,7 +921,7 @@ async function viewTaskMap(id, back, keep){
       const p = (plans || []).find(q => q.worker_id === x.id); x.color = p && p.color; });
     return arr; })();
   // working time of today per person, live: today's closed sessions + the running one (a running pause stops the clock),
-  // the pause of the day counted like everywhere else (pauseFull); refreshed every 30 s while the map is open
+  // the pause of the day counted like everywhere else (pauseMin); refreshed every 30 s while the map is open
   const todayKey = () => new Date().toLocaleDateString('sv-SE');
   // the working day of a person: the day the running session started (a shift going past midnight stays "today"), else today (02.12.2026)
   const ofToday = rs => { const runDay = new Map(); rs.forEach(r => { if(!r.ended_at) runDay.set(r.worker_id, dayKey(r)); });
@@ -933,7 +933,7 @@ async function viewTaskMap(id, back, keep){
   // second line under a person in the legend: running / break / finished · hours today · break today · pace against the quota
   const todayMeta = wid => {
     const rs = wid ? today.filter(r => r.worker_id === wid) : []; if(!rs.length) return null;
-    const raw = rs.reduce((a, r) => a + liveMin(r), 0), brk = rs.reduce((a, r) => a + (r.break_s || 0), 0), net = Math.max(0, raw - pauseFull(brk));
+    const raw = rs.reduce((a, r) => a + liveMin(r), 0), brk = rs.reduce((a, r) => a + (r.break_s || 0), 0), net = Math.max(0, raw - pauseMin(brk));
     const run = rs.find(r => !r.ended_at), paused = !!(run && run.paused_at);
     const brkNow = brk / 60 + (paused ? (Date.now() - new Date(run.paused_at)) / 60000 : 0);
     const out = [run ? (paused ? { c:'warn', s:t('onPause') } : { c:'ok live', s:t('lgLiveNow') }) : { c:'', s:t('lgDoneToday') }, { c:'', s:t('lgToday', { h:hhmm(net) }) }];
