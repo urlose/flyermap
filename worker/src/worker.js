@@ -329,8 +329,8 @@ function nextDay(plan, prev){
   const tr = addSkips(Planner.makeTracker(plan.path), plan); if(prev) tr.addTrack(prev);
   const k = dayProgress(plan, tr).findIndex(p => p < 95); return k >= 0 ? k : null;
 }
-// a pause under an hour counts exactly, from an hour on in full hours (1:15 → 1 h); a running pause is not working time
-const workMs = () => { const r = W.route; return Math.max(0, (r.paused ? r.pausedAt : Date.now()) - r.startedAt - ((r.breakMs || 0) < 3600e3 ? (r.breakMs || 0) : Math.floor(r.breakMs / 3600e3) * 3600e3)); };
+// pauses count exactly, as in workdays.js; a running pause is not working time
+const workMs = () => { const r = W.route; return Math.max(0, (r.paused ? r.pausedAt : Date.now()) - r.startedAt - (r.breakMs || 0)); };
 function pace30(){ const now = Date.now(); let s = 0; for(let i = W.track.length - 1; i > 0; i--){ const a = W.track[i-1], b = W.track[i]; if(now - b[2] > 30 * 60e3) break; if(b[2] - a[2] > 90e3) continue; s += hav(a[0], a[1], b[0], b[1]); } return s; }
 // standing still for 10 minutes = pause from the moment the person stopped (the time standing is not working time)
 const STILL_MIN = 10, STILL_WARN = 8, STILL_M = 40, MOVE_M = 60;
