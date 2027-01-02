@@ -1,6 +1,8 @@
 -- 02.01.2027: permanent work statistics. One row per worker, order and working day (04:00–04:00), written by cron after the shift has ended.
 -- Only sums, no positions: the GPS points go after 6 months (purge_old_data), these rows stay. Deleted together with the worker's account.
 -- walk < 7 km/h, fast 7–14 km/h (bike, running), drive > 14 km/h (speed over one minute); a step longer than 90 s is a stop or a gap, not movement.
+-- work_s = start to end without pauses. Manual corrections do not count, except those with "Pause" in the reason (time_adjustments), and at most
+-- as much as was taken off as a pause (Asad, 02.01.2027).
 -- boxes = mailboxes of the order with a walked point within 35 m, counted once, for the shift that came first. An estimate, not proof of delivery.
 -- Rollback: supabase/rollback/2027-01-02_shift_stats.down.sql
 create table if not exists public.shift_stats(
@@ -9,7 +11,7 @@ create table if not exists public.shift_stats(
   company_id uuid references public.companies(id) on delete cascade,
   task_id uuid references public.tasks(id) on delete set null,
   task_title text, work_day date not null, sessions int not null, started_at timestamptz, ended_at timestamptz,
-  break_s int not null, adj_s int not null, net_s int not null,             -- net_s = paid time (pauses off, corrections in)
+  break_s int not null, pause_back_s int not null default 0, work_s int not null,
   walk_s int not null default 0, walk_m int not null default 0, fast_s int not null default 0, fast_m int not null default 0,
   drive_s int not null default 0, drive_m int not null default 0, stop_s int not null default 0,   -- stop_s = worked time without movement or GPS
   boxes int not null default 0, quota_m30 int, hours jsonb not null default '[]',   -- hours: [{h: hour of movement 0.., s, m, b}]
@@ -28,7 +30,9 @@ declare v_n int;
 begin
   drop table if exists _ss_r, _ss_p, _ss_b;
   create temp table _ss_r on commit drop as
-    select r.*, ((r.started_at - interval '4 hours') at time zone 'Europe/Berlin')::date wd from routes r
+    select r.*, ((r.started_at - interval '4 hours') at time zone 'Europe/Berlin')::date wd,
+      greatest(0, least(coalesce(r.break_s, 0), coalesce((select sum(a.minutes) * 60 from time_adjustments a where a.route_id = r.id and a.reason ilike '%paus%'), 0)))::int pb
+    from routes r
     where r.task_id = p_task and r.ended_at is not null and r.ended_reason is distinct from 'test';
   create temp table _ss_p on commit drop as
     with a as (select distinct on (r.worker_id, r.wd, rp.t) r.worker_id, r.wd, rp.t, rp.lat, rp.lng from _ss_r r join route_points rp on rp.route_id = r.id
@@ -49,13 +53,13 @@ begin
     select distinct on (g.i) g.i, g.n, p.worker_id, p.wd, p.h from g join pp p on p.gx = g.gx and p.gy = g.gy
     where haversine_m(g.la, g.lo, p.lat, p.lng) <= 35 order by g.i, p.t;
   analyze _ss_b;
-  insert into shift_stats as s (worker_id, company_id, task_id, task_title, work_day, sessions, started_at, ended_at, break_s, adj_s, net_s,
+  insert into shift_stats as s (worker_id, company_id, task_id, task_title, work_day, sessions, started_at, ended_at, break_s, pause_back_s, work_s,
       walk_s, walk_m, fast_s, fast_m, drive_s, drive_m, stop_s, boxes, quota_m30, hours, fp, computed_at)
-  select r.worker_id, w.company_id, p_task, tk.title, r.wd, r.n, r.st, r.en, r.br, r.adj, r.net,
+  select r.worker_id, w.company_id, p_task, tk.title, r.wd, r.n, r.st, r.en, r.br, r.pb, r.work,
       coalesce(m.ws, 0), coalesce(m.wm, 0), coalesce(m.fs, 0), coalesce(m.fm, 0), coalesce(m.ds, 0), coalesce(m.dm, 0),
-      greatest(0, r.net - r.adj - coalesce(m.ws + m.fs + m.ds, 0)), coalesce(b.n, 0), case when tk.no_quota then null else tk.quota_m30 end, coalesce(hh.j, '[]'), r.fp, now()
-  from (select worker_id, wd, count(*) n, min(started_at) st, max(ended_at) en, sum(coalesce(break_s, 0))::int br, sum(coalesce(adj_s, 0) - coalesce(together_s, 0))::int adj,
-          sum(greatest(0, extract(epoch from ended_at - started_at) - coalesce(break_s, 0) + coalesce(adj_s, 0) - coalesce(together_s, 0)))::int net,
+      greatest(0, r.work - coalesce(m.ws + m.fs + m.ds, 0)), coalesce(b.n, 0), case when tk.no_quota then null else tk.quota_m30 end, coalesce(hh.j, '[]'), r.fp, now()
+  from (select worker_id, wd, count(*) n, min(started_at) st, max(ended_at) en, sum(coalesce(break_s, 0))::int br, sum(pb)::int pb,
+          sum(greatest(0, extract(epoch from ended_at - started_at) - coalesce(break_s, 0) + pb))::int work,
           bool_or(track_deleted_at is not null) gone,
           md5(string_agg(concat_ws(',', id, started_at, ended_at, break_s, adj_s, together_s, point_count), ';' order by id)) fp from _ss_r group by 1, 2) r
   join workers w on w.id = r.worker_id join tasks tk on tk.id = p_task
@@ -68,9 +72,12 @@ begin
          coalesce((select round(sum(q.n)) from _ss_b q where q.worker_id = p.worker_id and q.wd = p.wd and q.h = p.h), 0)::int bn from _ss_p p group by 1, 2, 3) z group by 1, 2) hh using (worker_id, wd)
   where not r.gone   -- track already deleted: the stored row stays as it is
   on conflict (worker_id, task_id, work_day) do update set task_title = excluded.task_title, sessions = excluded.sessions, started_at = excluded.started_at, ended_at = excluded.ended_at,
-      break_s = excluded.break_s, adj_s = excluded.adj_s, net_s = excluded.net_s, walk_s = excluded.walk_s, walk_m = excluded.walk_m, fast_s = excluded.fast_s, fast_m = excluded.fast_m,
+      break_s = excluded.break_s, pause_back_s = excluded.pause_back_s, work_s = excluded.work_s, walk_s = excluded.walk_s, walk_m = excluded.walk_m, fast_s = excluded.fast_s, fast_m = excluded.fast_m,
       drive_s = excluded.drive_s, drive_m = excluded.drive_m, stop_s = excluded.stop_s, boxes = excluded.boxes, quota_m30 = excluded.quota_m30, hours = excluded.hours, fp = excluded.fp, computed_at = now();
-  get diagnostics v_n = row_count; return v_n;
+  get diagnostics v_n = row_count;
+  -- a shift that was moved to another order
+  delete from shift_stats s where s.task_id = p_task and not exists (select 1 from _ss_r r where r.worker_id = s.worker_id and r.wd = s.work_day);
+  return v_n;
 end $function$;
 
 -- every 30 minutes: orders with a shift that ended more than 20 minutes ago and is new or was changed (correction, late points); 3 orders per run at most

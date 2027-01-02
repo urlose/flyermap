@@ -44,10 +44,17 @@ const help_requests = [{ id:'h1', worker_id:'w1', task_id:'t1', plan_id:'p1', re
     answer:'Ich schaue mir deine Zeiten an.', auto_answer:'Bitte prüfen: Standort «Immer erlauben» und «Genauer Standort» an, Energiesparmodus aus, App offen lassen.' }];
 const company = { id:CO, name:'Fityes', master:false, join_code:'DEMO1234', complete:true, avv_ok:true };
 const worker_stats = workers.map((w, i) => ({ id:w.id, name:w.name, verified:i < 2, done:[3, 2, 1, 0, 0, 0][i], hours:[28.1, 14.7, 6.2, 0, 0, 0][i], days:[5, 3, 1, 0, 0, 0][i], pace:[145, 98, 79, null, null, null][i], cancels:0, late:0 }));
+// work pace: invented shifts (village, town, dense town; on foot and fast)
+const shift_stats = [['w1','t3',-6,24000,40,3.8,0],['w2','t3',-6,21000,44,3.6,0],['w3','t3',-5,19000,42,4.0,0],['w4','t3',-5,20500,38,3.9,0],['w1','t5',-3,23000,118,3.7,0],['w2','t5',-3,18000,125,3.9,0],['w5','t5',-2,16000,122,6.1,.7],['w6','t5',-2,17500,110,3.5,0],['w3','t6',-1,20000,168,3.3,0],['w4','t6',-1,15000,175,3.1,0],['w1','t1',0,9000,80,3.6,0],['w2','t1',0,3000,80,3.6,0]].map(([w, t, d, work, perKm, kmh, f], i) => {
+  const mv = Math.round(work * .9), m = Math.round(mv * kmh / 3.6), b = Math.round(m / 1000 * perKm), st = now + d * 864e5 - work * 1000;
+  return { id:i + 1, worker_id:w, task_id:t, task_title:{ t1:'Bilk · Moorenstraße 18', t3:'Musterdorf', t5:'Neustadt Nord', t6:'Altstadt <b>Mitte</b>' }[t], work_day:day(d), started_at:iso(st), ended_at:iso(st + work * 1000 + 24e5), break_s:2400, pause_back_s:0, work_s:work,
+    walk_s:Math.round(mv * (1 - f) * .95), fast_s:Math.round(mv * f * .95), drive_s:Math.round(mv * .05), walk_m:Math.round(m * (1 - f)), fast_m:Math.round(m * f), drive_m:900, stop_s:work - mv, boxes:b, quota_m30:2500,
+    hours:Array.from({ length:Math.ceil(mv / 3600) }, (_, h) => { const s = Math.min(3600, mv - h * 3600), k = [1.1, 1.05, 1, .98, .95, .9, .9][h]; return { h, s, m:Math.round(s * kmh / 3.6), b:Math.round(b * s / mv * k) }; }),
+    workers:{ name:workers.find(x => x.id === w).name }, tasks:{ status:t === 't1' ? 'open' : 'done' } }; });
 const company_stats = { tasks:[{ id:'t3', title:'Neuss Innenstadt', flyers:4000, hours:11.2, km:31, people:1, first:day(-6), status:'done' }, { id:'t1', title:'Bilk · Moorenstraße 18', flyers:6000, hours:5, km:12.6, people:2, first:day(0), status:'open' }],
   top:[{ id:'w4', name:'Dmitri Probe', hours:11.2, days:1 }, { id:'w1', name:'Anna Beispiel', hours:3, days:1 }],
   daily:Array.from({ length:14 }, (_, i) => ({ d:day(i - 13), hours:[0, 4, 6, 0, 7, 8, 0, 3, 5, 6, 0, 7, 4, 5][i], km:[0, 9, 14, 0, 18, 20, 0, 7, 12, 15, 0, 16, 10, 12][i], orders:i % 3 ? 1 : 0, people:i % 2 + 1 })) };
 // a piece reported as not walkable (orange) on the first route, not decided yet
 task_plans[0].skipped = [{ rep:true, why:'blocked', by:'Lena', at:new Date(Date.now() - 3600e3).toISOString(), pts:[[51.2040, 6.7645], [51.2042, 6.7680]] }];
-module.exports = { CO, tables:{ workers, tasks, task_plans, task_workers, routes, help_requests, notifications:[], studios:[], companies:[{ id:CO, name:'Fityes' }], admin_phone_invites:[], route_points:[], route_together:[] },
+module.exports = { CO, tables:{ shift_stats, workers, tasks, task_plans, task_workers, routes, help_requests, notifications:[], studios:[], companies:[{ id:CO, name:'Fityes' }], admin_phone_invites:[], route_points:[], route_together:[] },
   rpc:{ become_admin:true, my_company_info:company, worker_stats, company_stats, company_tracks:{ t1:[[51.2040, 6.7645], [51.2040, 6.7700], [51.2043, 6.7760], [51.2046, 6.7820]] }, wa_enabled:false, company_contract:{ cancel_hours:24, penalty_eur:50, version:1, text:null }, get_bot:null, master_overview:null } };
