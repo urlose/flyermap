@@ -137,7 +137,7 @@ h3,.t-h3{font-size:18px;line-height:24px;font-weight:600}
 
 /* ---------- shell with tab bar ---------- */
 .shell{position:absolute;inset:0;display:flex;flex-direction:column}
-.content{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;position:relative;overscroll-behavior:contain}
+.content{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;position:relative;overscroll-behavior:contain}
 .content.map-content{overflow:hidden}
 .tabbar{display:flex;background:var(--color-surface);border-top:1px solid var(--color-border);padding-bottom:var(--sb);position:relative;z-index:900}
 .tab{flex:1;min-width:0;height:var(--tabh);background:none;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--color-text-secondary);font-size:12px;line-height:16px;font-weight:500;position:relative;padding:0 4px}
@@ -753,7 +753,7 @@ a.wm{cursor:pointer}
 input[type=date].in{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:48px;-webkit-appearance:none;appearance:none;text-align:left}
 input[type=date].in::-webkit-date-and-time-value{text-align:left;min-height:1.4em}input[type=date].in::-webkit-calendar-picker-indicator{margin-left:auto}
 .steppers>div,.dates label,.dfilter>div{min-width:0;overflow:hidden}
-.rr-status{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px}.rr-status .link{display:inline-flex;align-items:center;gap:4px}.rr-status .link svg{width:16px;height:16px}
+.rr-status{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px}/* status + all work days in one pill: must wrap, otherwise it widens the whole page on a phone */.rr-status .pill{white-space:normal;max-width:100%;min-width:0;border-radius:14px}.rr-status .link{display:inline-flex;align-items:center;gap:4px}.rr-status .link svg{width:16px;height:16px}
 .rr-worker{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:10px 12px;border:1px solid var(--color-border);border-radius:var(--radius-lg,14px);background:var(--color-surface-subtle);color:var(--color-text);text-align:left;cursor:pointer}
 .rr-worker b{display:block;font-size:16px;line-height:22px}.rr-worker small{display:block;font-size:13px;color:var(--color-text-secondary)}.rr-worker .grow{flex:1;min-width:0}.rr-chev{font-size:24px;color:var(--color-text-secondary)}
 .rr-worker .avatar,.rr-worker>div:first-child{width:40px;height:40px;flex:none}
