@@ -2,7 +2,7 @@
 name: Progress and track test
 on:
   pull_request:
-    paths: ['worker/src/**', 'admin/planner.js', 'test/removed.mjs', 'test/trips.mjs', 'test/work-hours.mjs', 'test/track-upload.mjs', 'worker/capacitor.config.json', '.github/workflows/removed-check.yml']
+    paths: ['worker/src/**', 'admin/planner.js', 'test/removed.mjs', 'test/trips.mjs', 'test/work-hours.mjs', 'test/tempo.mjs', 'test/ui/fixtures.cjs', 'test/track-upload.mjs', 'worker/capacitor.config.json', '.github/workflows/removed-check.yml']
 permissions:
   contents: read
 jobs:
@@ -16,4 +16,5 @@ jobs:
       - run: node test/removed.mjs
       - run: node test/trips.mjs
       - run: node test/work-hours.mjs
+      - run: node test/tempo.mjs
       - run: node test/track-upload.mjs

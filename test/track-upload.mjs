@@ -28,4 +28,15 @@ async function run(answer){
 assert.deepEqual(await run(n => n > 50 ? { state:'ok' } : { state:'paused', paused_at:new Date().toISOString() }), { sent:[10, 170], paused:0, left:0 });
 assert.deepEqual(await run(() => ({ state:'paused', paused_at:new Date().toISOString() })), { sent:[10, 170], paused:1, left:0 });
 assert.deepEqual(await run(() => ({ state:'ok' })), { sent:[10, 160], paused:0, left:0 });
+// the reason of a pause goes out after the pause; a refused reason is dropped, without signal it stays in the queue
+async function ops(list, fail){
+  const W = { token:'t', route:{ id:'r', ops:[...list] }, queue:[] }, calls = [];
+  const rpc = async (fn, b) => { calls.push(fn + (b.p_reason ? ':' + b.p_reason : '')); if(fn === 'pause_reason' && fail) throw new Error(fail); };
+  await new Function('W', 'rpc', 'store', 'updateSync', 'routeAutoPaused', 'warnTogether', 'saveRoute', 'forceLogout', 't', flushSrc + '; return flush();')(W, rpc, { set:async () => {} }, () => {}, async () => {}, () => {}, async () => {}, async () => {}, x => x);
+  return { calls, left:W.route.ops.length };
+}
+const three = [{ k:'pause', t:1e12 }, { k:'why', t:1e12, why:'food' }, { k:'resume', t:1e12 + 6e5 }];
+assert.deepEqual(await ops(three), { calls:['pause_route', 'pause_reason:food', 'resume_route'], left:0 });
+assert.deepEqual(await ops(three, 'not found'), { calls:['pause_route', 'pause_reason:food', 'resume_route'], left:0 });
+assert.deepEqual(await ops(three, 'net'), { calls:['pause_route', 'pause_reason:food'], left:2 });
 console.log('track upload: ok');

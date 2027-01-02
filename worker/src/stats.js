@@ -3,6 +3,7 @@ import { t } from './i18n.js';
 import { I } from './i18n.js';
 import { sb, esc, fmtN } from './core.js';
 import { shell, topbar, statusPill, toast } from './ui.js';
+import { tabsHtml, viewTempo } from './tempoview.js';
 
 const L = () => (['ru', 'en'].includes(I.lang) ? I.lang : 'de');
 const TX = {
@@ -138,8 +139,11 @@ const bar = (pct, label, value) => `<div style="margin:var(--space-3) 0"><div st
   <div class="st-bar"><i class="fm-grow" style="width:${Math.max(2, Math.min(100, pct))}%"></i></div></div>`;
 const effPill = v => { if(v == null || !isFinite(v)) return '–'; const [c, k] = v <= 3 ? ['eff-good', '●'] : v <= 5 ? ['eff-mid', '▲'] : ['eff-bad', '■']; return `<span style="white-space:nowrap"><span class="${c}" aria-hidden="true">${k}</span> ${n1(v)}</span>`; };
 
+let stTab = 0;
 export async function viewStats(){
-  shell('stats', `${topbar(S('tab'))}<div id="stBody"><p class="muted">…</p></div>`);
+  shell('stats', `${topbar(S('tab'))}${tabsHtml(stTab)}<div id="stBody"><p class="muted">…</p></div>`);
+  document.querySelectorAll('[data-sttab]').forEach(b => b.onclick = () => { stTab = +b.dataset.sttab; viewStats(); });
+  if(stTab === 1) return viewTempo(document.getElementById('stBody'));
   const { data, error } = await sb.rpc('company_stats'); const box = document.getElementById('stBody'); if(!box) return;
   if(error){ box.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
   const tasks = data.tasks || [], top = data.top || [], daily = data.daily || [];
