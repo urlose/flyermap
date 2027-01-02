@@ -32,6 +32,7 @@ import { dayKey, pauseMin, workMin, groupDays, placeTxt, hhmm, brkMin, brkTxt, a
 import { createHighlighter, keyOf, nameShown as nameShownOf } from './sugmap.js';
 import { planRows } from './budgetplan.js';
 import { tripsLeft, minutesAt } from './trips.js';
+import { loadPace } from './pace.js';
 import { dropPlaces as cutPlaces, sameVillage } from './planedit.js';
 import { atomicReplan } from './replan.js';
 import { customerGeoJSON } from './customerexport.js';
@@ -645,6 +646,9 @@ const drawSkips = (g, plans, reload) => (plans || []).forEach(p => workerSkips(p
 // GPS track: its own colour (yellow with a dark edge) so it never looks like a planned route
 const GPS = '#FACC15';
 const splitJumps = ll => { const out = []; let cur = []; for(let i = 0; i < ll.length; i++){ if(i && hav(ll[i - 1][0], ll[i - 1][1], ll[i][0], ll[i][1]) > 150){ if(cur.length > 1) out.push(cur); cur = []; } cur.push(ll[i]); } if(cur.length > 1) out.push(cur); return out; };
+// suggested pace (from real shifts) under the quota field: one tap takes it
+const paceHtml = (p, cur) => { const b = (k, lbl) => p && p[k] ? `<button type="button" class="chip ${+cur === p[k].m ? 'on' : ''}" data-pace="${p[k].m}" data-pk="${k}" aria-pressed="${+cur === p[k].m}">${esc(t(lbl, { m:fmtN(p[k].m) }))}</button>` : '', h = b('foot', 'paceFoot') + b('fast', 'paceFast');
+  return h ? `<div class="chips" style="margin:8px 0 0">${h}</div><p class="small muted" style="margin:4px 0 0">${esc(t('paceHint', { n:(p.foot || p.fast).n }))}</p>` : ''; };
 const NEW_QUOTA = 2500;
 // deadline of an order ("fertig bis"): working days from tomorrow up to and including it, Sundays not counted
 const isoDay = dt => new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -1438,6 +1442,8 @@ function viewCreate(edit){
   }
   async function recompute(){
     if(!d.start || !alive()) return;
+    if(!d.pace && d.step >= 2) await d.paceP;   // the hours are calculated with the pace: it has to be there first
+    if(!alive()) return;
     d.cut = null;
     if(d.step < 2){ d.dirty = true; renderSheet(); return; }   // still entering the data: plan later
     d.dirty = false;
@@ -1627,11 +1633,14 @@ function viewCreate(edit){
     return k;
   }
   function restore(k){ if($('#cTitle')) $('#cTitle').value = k.title || ''; if($('#cDate')) $('#cDate').value = k.date || ''; if($('#cDeadline')) $('#cDeadline').value = k.deadline || ''; if($('#cNotes')) $('#cNotes').value = k.notes || ''; if($('#cQuota')) $('#cQuota').value = k.quota; }
-  let saved = tkE ? { title:tkE.title, date:tkE.work_date ? String(tkE.work_date).slice(0, 10) : '', deadline:tkE.deadline ? String(tkE.deadline).slice(0, 10) : '', notes:tkE.notes || '', quota:tkE.quota_m30 || 2000, noQuota:!!tkE.no_quota } : { title:'', date:'', deadline:plusDays(isoDay(new Date()), 3), notes:'', quota:2500 };
+  let saved = tkE ? { title:tkE.title, date:tkE.work_date ? String(tkE.work_date).slice(0, 10) : '', deadline:tkE.deadline ? String(tkE.deadline).slice(0, 10) : '', notes:tkE.notes || '', quota:tkE.quota_m30 || 2000, noQuota:!!tkE.no_quota } : { title:'', date:'', deadline:plusDays(isoDay(new Date()), 3), notes:'', quota:NEW_QUOTA, quotaAuto:true };   // quotaAuto: the pace follows the statistics until the admin sets his own
   // five steps on top of the live map: 1 start · 2 route · 3 time · 4 workers · 5 review. Planning keeps running underneath.
   const STEPS = ['wzStart', 'wzTime', 'wzRoute', 'wzTeam', 'wzReview'];   // the time comes before the route: the deadline decides how many days the plan has
   d.step = tkE ? 3 : 1;
   if(saved.deadline) d.days = workDaysTo(saved.deadline);
+  d.paceP = loadPace().then(p => { d.pace = p || {}; if(!alive()) return; saved = keep();
+    if(saved.quotaAuto && p && p.foot && +saved.quota !== p.foot.m){ saved.quota = p.foot.m; if($('#cQuota')) $('#cQuota').value = p.foot.m; }
+    renderSheet(); });
   const canReach = k => k === 1 || (!!d.start && (k <= 3 || (!!d.plan && !d.busy)));
   const goStep = k => { if(!canReach(k)) return; saved = keep(); d.step = k; const sh = $('#cSheet'); if(sh && k >= 2) sh.classList.add('tall'); renderSheet();
     if(k >= 2 && d.start){ if(!d.loaded) loadArea(); else if(!d.busy && (!d.plan || d.dirty)) recompute(); } };
@@ -1818,7 +1827,7 @@ function viewCreate(edit){
       <label class="f" for="cAddr">${esc(t('addrMain'))}</label>${sfAddr().html}<div id="cStudioSlot">${studioBtnHtml()}</div>
       ${d.start && !d.place ? `<p class="small muted" style="margin:4px 0 0">${esc(t('startOnMap'))}</p>` : ''}
       <label class="f">${esc(t('mainCity'))}</label><div class="note" style="margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="grow">${esc(mainCity() || t('mainCityAuto'))}</span>${d.start && mainCity() && !(d.budget.on && d.budget.strategy === 'near-first') ? `<button class="all-btn${d.mainAll ? ' on' : ''}" id="cMainAll" title="${esc(t('mainAllHint'))}">${d.mainAll ? '✓ ' + esc(t('mainAllOn', { mb:p && d.mainAll ? fmtN(Math.round(p.mailboxes)) : '…' })) : esc(t('mainAllBtn'))}</button>` : ''}</div>
-${d.budget.on && d.budget.strategy === 'near-first' ? '' : `      <label class="f" for="cQuota">${esc(t('quota'))}</label><input class="in" type="number" id="cQuota" min="200" step="100" value="${esc(saved.quota)}"><p class="small muted" style="margin:4px 0 0">${esc(t('quotaHours'))}</p><label class="check" style="margin-top:6px"><input type="checkbox" id="cNoQ" ${(saved.noQuota != null ? saved.noQuota : d.travel === 'car') ? 'checked' : ''}><span>${esc(t('noQuota'))}</span></label>`}
+${d.budget.on && d.budget.strategy === 'near-first' ? '' : `      <label class="f" for="cQuota">${esc(t('quota'))}</label><input class="in" type="number" id="cQuota" min="200" step="100" value="${esc(saved.quota)}">${paceHtml(d.pace, saved.quota)}<p class="small muted" style="margin:4px 0 0">${esc(t('quotaHours'))}</p><label class="check" style="margin-top:6px"><input type="checkbox" id="cNoQ" ${(saved.noQuota != null ? saved.noQuota : d.travel === 'car') ? 'checked' : ''}><span>${esc(t('noQuota'))}</span></label>`}
       ${d.travel === 'zones' && !(d.budget.on && d.budget.strategy === 'near-first') ? `<label class="check" style="margin-top:10px"><input type="checkbox" id="cCores" ${d.cores ? 'checked' : ''}><span><b>${esc(t('coresLbl'))}</b><br><span class="small muted">${esc(t('coresZonesHint'))}</span></span></label><p class="small muted" style="margin:8px 0 0">${esc(t('zonesHint'))}</p>` : ''}
       ${d.travel === 'zones' ? '' : `<label class="f">${esc(t('travelLbl'))}</label><div class="opt3" role="radiogroup">${[['car', '🚗'], ['bus', '🚌'], ['bike', '🚲']].map(([v, ic]) => `<button role="radio" aria-checked="${d.travel === v}" class="${d.travel === v ? 'on' : ''}" data-travel="${v}"><i>${d.travel === v ? '✓' : ''}</i><span>${ic} ${esc(t('travel_' + v))}</span></button>`).join('')}</div><p class="small muted" style="margin:4px 0 0">${esc(t('travelHint'))}</p>`}
       ${d.travel === 'car' ? `<label class="check" style="margin-top:10px"><input type="checkbox" id="cCores" ${d.cores ? 'checked' : ''}><span><b>${esc(t('coresLbl'))}</b><br><span class="small muted">${esc(t('coresHint'))}</span></span></label>
@@ -1853,7 +1862,7 @@ ${d.budget.on && d.budget.strategy === 'near-first' ? '' : `      <label class="
       ${p ? (p.zones ? personRows(false) : p.routes.map((r, i) => routeRow(r, i, false)).join('')) : ''}`;
     else if(d.step === 2) body = `
       <div class="steppers"><div><label class="f" for="cDeadline">${esc(t('deadline'))}</label><input class="in" type="date" id="cDeadline" min="${plusDays(isoDay(new Date()), 1)}"></div><div><label class="f" for="cHours">${esc(t('hoursDay'))}</label><input class="in" type="text" id="cHours" inputmode="decimal" value="${d.hours}"></div></div>
-      <label class="f" for="cQuota">${esc(t('quota'))}</label><input class="in" type="number" id="cQuota" min="200" step="100" value="${esc(saved.quota)}">
+      <label class="f" for="cQuota">${esc(t('quota'))}</label><input class="in" type="number" id="cQuota" min="200" step="100" value="${esc(saved.quota)}">${paceHtml(d.pace, saved.quota)}
       <div class="steppers"><div><label class="f">${esc(t('workersCount'))}</label><div class="stepper"><button data-s="n:-1" aria-label="−1">−</button><b id="vN">${d.n}</b><button data-s="n:1" aria-label="+1">+</button></div></div></div>
       ${d.travel === 'zones' && !d.cores && !d.mainAll ? `<label class="check" style="margin-top:8px"><input type="checkbox" id="cBudget" ${d.budget.on ? 'checked' : ''}><span><b>${esc(t('budTitle'))}</b></span></label>
         ${d.budget.on ? `<label class="f" for="cBudH">${esc(t('budHours'))}</label><input class="in" type="number" id="cBudH" min="1" max="2000" step="1" value="${esc(d.budget.hours)}"><p class="small muted">${esc(t('budHoursHint', { n:d.n, each:fmtHm(Math.round(d.budget.hours * 60 / Math.max(1, d.n))) }))}</p>
@@ -1965,7 +1974,8 @@ ${d.budget.on && d.budget.strategy === 'near-first' ? '' : `      <label class="
     if($('#cBudTravel')) $('#cBudTravel').onchange = e => { saved = keep(); d.budget.travelMin = Math.max(0, Math.min(480, Math.round(+e.target.value || 0))) || null; d.assign = {}; recompute(); };
     if($('#cBudgetCar')) $('#cBudgetCar').onchange = e => { saved = keep(); d.budget.car = e.target.checked; recompute(); };
     if($('#cFly')) $('#cFly').onchange = () => { saved = keep(); d.flyers = Math.max(100, Math.round(num('#cFly', d.flyers))); d.nAuto = true; recompute(); };
-    if($('#cQuota')) $('#cQuota').onchange = () => { saved = keep(); recompute(); };
+    if($('#cQuota')) $('#cQuota').onchange = () => { saved = { ...keep(), quotaAuto:false }; recompute(); };
+    document.querySelectorAll('[data-pace]').forEach(b => b.onclick = () => { $('#cQuota').value = b.dataset.pace; saved = { ...keep(), quotaAuto:!tkE && b.dataset.pk === 'foot' }; renderSheet(); recompute(); });
     document.querySelectorAll('[data-travel]').forEach(b => b.onclick = () => { if(d.travel === b.dataset.travel) return; saved = keep(); d.travel = b.dataset.travel; d.bike = d.travel !== 'bus'; recompute(); });
     document.querySelectorAll('[data-first]').forEach(b => b.onclick = () => { saved = keep(); const x = d.side[+b.dataset.first]; if(!x) return; d.first = d.first === x.name ? null : x.name; recompute(); });
     if($('#cCores')) $('#cCores').onchange = e => { saved = keep(); d.cores = e.target.checked; recompute(); };
@@ -2165,12 +2175,14 @@ function editTaskSheet(tk, plans, routes){
   const mo = modal(`<h2>${esc(t('editTask'))}</h2>
     <label class="f">${esc(t('title'))}</label><input class="in" id="eTitle" value="${esc(tk.title)}">
     <div class="steppers"><div><label class="f">${esc(t('deadline'))}</label><input class="in" type="date" id="eDeadline" value="${esc(tk.deadline ? String(tk.deadline).slice(0, 10) : '')}"></div><div><label class="f">${esc(t('hoursDay'))}</label><input class="in" type="number" id="eHours" min="1" max="12" step="0.5" value="${+tk.work_hours || 7}"></div></div>
-    <label class="f">${esc(t('quota'))}</label><input class="in" type="number" id="eQuota" min="200" step="100" value="${tk.quota_m30 || 2000}">
+    <label class="f">${esc(t('quota'))}</label><input class="in" type="number" id="eQuota" min="200" step="100" value="${tk.quota_m30 || 2000}"><div id="ePace"></div>
     ${tk.travel === 'zones' ? '' : `<label class="f" for="eTravel">${esc(t('travelLbl'))}</label><select class="in" id="eTravel">${['bus', 'bike', 'car'].map(v => `<option value="${v}" ${(tk.travel || (tk.bike ? 'bike' : 'bus')) === v ? 'selected' : ''}>${esc(t('travel_' + v))}</option>`).join('')}</select>`}
     <label class="f">${esc(t('note'))}</label><textarea class="in" id="eNotes">${esc(tk.notes || '')}</textarea>
     <button class="btn primary" id="eSave" style="margin-top:12px">${esc(t('save'))}</button>
     ${!routes.length ? `<button class="btn ghost" id="eReplan">${esc(t('replan'))}</button>` : A.live.some(r => r.task_id === tk.id) ? `<p class="small muted">${esc(t('replanLive'))}</p>` : `<button class="btn ghost" id="eReplan">${esc(t('replanWork'))}</button><p class="small muted">${esc(t('replanWorkHint'))}</p>`}
     <button class="btn ghost" id="eClose">${esc(t('close'))}</button><div class="err" id="eErr"></div>`);
+  loadPace().then(p => { const el = mo.querySelector('#ePace'), q = mo.querySelector('#eQuota'); if(!el || !q) return;
+    const show = () => { el.innerHTML = paceHtml(p, q.value); el.querySelectorAll('[data-pace]').forEach(b => b.onclick = () => { q.value = b.dataset.pace; show(); }); }; show(); q.addEventListener('input', show); });
   mo.querySelector('#eClose').onclick = () => mo.remove();
   mo.querySelector('#eSave').onclick = async () => {
     const title = mo.querySelector('#eTitle').value.trim(); if(!title){ mo.querySelector('#eErr').textContent = t('needTitle'); return; }
