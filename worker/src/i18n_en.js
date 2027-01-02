@@ -274,3 +274,4 @@ Object.assign(T.en, { joinFirm2:'You were invited by {name}. Three fields – do
   inviteMsg:'Hi! Create your flyer distribution account here in 1 minute – just name, mobile number and city: {link}' });
 Object.assign(T.en, { startPoint:'Start point', startAddrLoading:'Looking up address …' });
 Object.assign(T.en, { handTrack:'Track added by {n}' });
+Object.assign(T.en, { closedT:'Shift has ended', closedQ:'Your shift was ended during the pause and ends at {t}. If you go on working, start it again in the orders, otherwise the time does not count.' });

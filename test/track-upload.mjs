@@ -39,4 +39,8 @@ const three = [{ k:'pause', t:1e12 }, { k:'why', t:1e12, why:'food' }, { k:'resu
 assert.deepEqual(await ops(three), { calls:['pause_route', 'pause_reason:food', 'resume_route'], left:0 });
 assert.deepEqual(await ops(three, 'not found'), { calls:['pause_route', 'pause_reason:food', 'resume_route'], left:0 });
 assert.deepEqual(await ops(three, 'net'), { calls:['pause_route', 'pause_reason:food'], left:2 });
+// closed by an admin: the phone stops and tells the worker
+{ const W = { token:'t', route:{ id:'r' }, queue:[pt(0)] }; let closed = 0;
+  await new Function('W', 'rpc', 'store', 'updateSync', 'routeClosed', 'saveRoute', flushSrc + '; return flush();')(W, async () => ({ state:'closed', ended_at:'2027-01-02T12:02:41Z' }), { set:async () => {} }, () => {}, async at => { closed = at; }, async () => {});
+  assert.equal(closed, Date.parse('2027-01-02T12:02:41Z')); }
 console.log('track upload: ok');

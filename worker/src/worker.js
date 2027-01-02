@@ -60,6 +60,11 @@ async function routeTaken(){
   await clearRoute(); stopDemoWalk(); keepAwake(false); await stopWatching(); await loadMe(); workerTab('tasks');
   const mo = modal(`<h2>${esc(t('takenT'))}</h2><p>${esc(t('takenQ'))}</p><button class="btn primary" data-n>${esc(t('ok'))}</button>`); mo.querySelector('[data-n]').onclick = () => mo.remove();
 }
+// an admin closed the shift during a pause and it did not go on by itself (forgotten shift): tell the worker instead of recording on for nothing
+async function routeClosed(at){
+  await clearRoute(); stopDemoWalk(); keepAwake(false); await stopWatching(); await loadMe(); workerTab('tasks');
+  warnBox(t('closedT'), t('closedQ', { t:new Date(at || Date.now()).toLocaleTimeString(I.lang, { hour:'2-digit', minute:'2-digit' }) }));
+}
 // the server paused a session that did not move for 10 minutes: this phone shows the pause; walking on (or "Weiter") goes on
 async function routeAutoPaused(at){
   const r = W.route; if(!r) return;
@@ -82,6 +87,7 @@ export async function flush(){
         const batch = []; for(const p of W.queue){ if(batch.length >= 300 || (limit != null && Date.parse(p.t) >= limit)) break; batch.push(p); }
         const res = await rpc('push_points2', { p_token:W.token, p_route_id:r.id, p_points:batch });
         if(res && res.state === 'taken'){ after = () => routeTaken(); throw 'stop'; }
+        if(res && res.state === 'closed'){ after = () => routeClosed(Date.parse(res.ended_at)); throw 'stop'; }
         // after a silence the first batch can be short: before the track is given up, all of it is shown to the server once
         if(res && res.state === 'paused' && !whole && limit == null && W.queue.length > batch.length){ whole = true; continue; }
         if(res && res.state === 'paused'){ after = () => routeAutoPaused(Date.parse(res.paused_at)); throw 'stop'; }

@@ -387,3 +387,6 @@ Object.assign(T.ru, { startPoint:'Точка старта', startAddrLoading:'И
 // way added by the admin after the phone failed (26.12.2026)
 Object.assign(T.de, { handTrack:'Spur nachgetragen von {n}' });
 Object.assign(T.ru, { handTrack:'След внёс вручную: {n}' });
+// 02.01.2027: shift closed by an admin during a pause
+Object.assign(T.de, { closedT:'Schicht ist beendet', closedQ:'Deine Schicht wurde während der Pause beendet und endet um {t}. Wenn du weiterarbeitest, starte sie in „Aufträge“ neu, sonst zählt die Zeit nicht.' });
+Object.assign(T.ru, { closedT:'Смена завершена', closedQ:'Твою смену завершили во время паузы, она заканчивается в {t}. Если работаешь дальше, запусти её заново в «Заказах», иначе время не засчитается.' });
