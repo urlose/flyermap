@@ -20,7 +20,7 @@ export const store = {
 export class ApiError extends Error {}
 // Android slows down requests of the web view after 5 minutes in the background (screen off): the track of a session goes out
 // over the native side there (27.12.2026). Any trouble with it: the normal way below; sending the same points twice is harmless.
-const TRACK_RPC = ['push_points2', 'pause_route', 'resume_route'];
+const TRACK_RPC = ['push_points2', 'pause_route', 'resume_route', 'pause_reason'];
 async function nativeRpc(fn, body){
   const r = await CapacitorHttp.post({ url:`${SB_URL}/rest/v1/rpc/${fn}`, headers:{ apikey:SB_KEY, Authorization:'Bearer ' + SB_KEY, 'Content-Type':'application/json' }, data:body, connectTimeout:15000, readTimeout:20000 });
   let data = r.data; if(typeof data === 'string'){ try{ data = data ? JSON.parse(data) : null; }catch{ data = null; } }

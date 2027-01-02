@@ -16,6 +16,7 @@ import { introOnce, introVideo } from './introview.js';
 import { viewMyWork } from './myhistory.js';
 import { t, I } from './i18n.js';
 import { NATIVE, PRIVACY_URL, sb, store, rpc, errText, deMobile, $, esc, css, hav, fmtDist, fmtHm, fmtN, fmtTime, fmtDay, loopPath, startAddress, mapsSearch } from './core.js';
+import { whyHtml } from './pauses.js';
 import { waVerify } from './auth.js';
 import { UI, ICONS, shell, setLoc, getLoc, prefetchRoute, plain, topbar, bindBack, makeMap, dot, fit, drawJumps, rideMinOf, ridesOf, modal, confirmBox, reasonBox, toast, cityPicker, langSwitch, themeSwitch, statusPill, emptyState, avatar, every } from './ui.js';
 
@@ -63,7 +64,7 @@ async function routeTaken(){
 async function routeAutoPaused(at){
   const r = W.route; if(!r) return;
   W.queue = []; if(r.paused){ await saveRoute(); return; }   // paused here too: the pause / resume steps go through
-  r.paused = true; r.pausedAt = Math.min(Date.now(), at || Date.now()); r.autoPaused = true;
+  r.paused = true; r.pausedAt = Math.min(Date.now(), at || Date.now()); r.autoPaused = true; r.pauseWhy = null;
   keepAwake(false); await saveRoute(); startWatching();
   if(UI.tab === 'map') viewTracking();
   toast(t('autoPaused', { t:new Date(r.pausedAt).toLocaleTimeString(I.lang, { hour:'2-digit', minute:'2-digit' }) }));
@@ -90,7 +91,9 @@ export async function flush(){
     };
     while(r.ops && r.ops.length){
       const op = r.ops[0]; await pushUpTo(op.t);
-      await rpc(op.k === 'pause' ? 'pause_route' : 'resume_route', { p_token:W.token, p_route_id:r.id, p_at:new Date(op.t).toISOString() });
+      if(op.k === 'why'){   // only a note: a refusal must never hold up the pauses behind it
+        try{ await rpc('pause_reason', { p_token:W.token, p_route_id:r.id, p_at:new Date(op.t).toISOString(), p_reason:op.why }); }catch(e){ if(e.message === 'net' || e.message === 'invalid_token') throw e; }
+      } else await rpc(op.k === 'pause' ? 'pause_route' : 'resume_route', { p_token:W.token, p_route_id:r.id, p_at:new Date(op.t).toISOString() });
       r.ops.shift(); await saveRoute();
     }
     await pushUpTo(null);
@@ -361,7 +364,7 @@ async function autoPause(){
   }
   if(Date.now() - since < STILL_MIN * 60e3) return;
   document.querySelectorAll('.modal.warn-box').forEach(m => m.remove());
-  r.paused = true; r.pausedAt = since; r.autoPaused = true; (r.ops = r.ops || []).push({ k:'pause', t:since });
+  r.paused = true; r.pausedAt = since; r.autoPaused = true; r.pauseWhy = null; (r.ops = r.ops || []).push({ k:'pause', t:since }, { k:'why', t:since, why:'auto' });
   W.queue = W.queue.filter(p => Date.parse(p.t) < since);   // the standing around after that is not sent
   keepAwake(false); await saveRoute(); flush();
   if(UI.tab === 'map') viewTracking();
@@ -379,7 +382,7 @@ async function autoResume(at, lat, lng){
 }
 async function pauseRoute(){
   const r = W.route; if(!r || r.paused) return;
-  stopDemoWalk(); r.paused = true; r.pausedAt = Date.now(); r.autoPaused = false; (r.ops = r.ops || []).push({ k:'pause', t:r.pausedAt });
+  stopDemoWalk(); r.paused = true; r.pausedAt = Date.now(); r.autoPaused = false; r.pauseWhy = null; (r.ops = r.ops || []).push({ k:'pause', t:r.pausedAt });
   await stopWatching(); keepAwake(false); await saveRoute(); flush(); viewTracking();
 }
 async function resumeRoute(){
@@ -972,6 +975,7 @@ function viewTracking(){
       ${quota && !paused ? `<div class="quota" id="quota"><i></i><span id="quotaTxt"></span></div>` : ''}
       ${hasPlan && !paused ? `<p class="small muted" style="margin:6px 0 10px">${esc(t('followLine'))}</p>` : paused && W.route.autoPaused ? `<p class="small muted" style="margin:6px 0 10px">${esc(t('autoPauseHint'))}</p>` : '<div style="height:8px"></div>'}
       ${!paused ? `<button class="btn primary" id="nextDay" hidden></button>` : ''}
+      ${paused ? whyHtml(W.route) : ''}
       ${paused ? `<button class="btn primary" id="resume">${esc(t('resumeBtn'))}</button>` : `<button class="btn ghost" id="pause">${esc(t('pause'))}</button>`}
       <button class="btn danger" id="stop">${esc(t('stop'))}</button>
       ${W.sim ? `<button class="btn ghost" id="demo">${esc(t('demoStop'))}</button>` : ''}
@@ -979,6 +983,12 @@ function viewTracking(){
       <button class="link help-link" id="trHelp">${esc(t('needHelp'))}</button>
     </div>`, { map:true });
   if(!paused) keepAwake(true);
+  document.querySelectorAll('[data-why]').forEach(b => b.onclick = async () => {
+    const r = W.route; if(!r || !r.paused || r.pauseWhy === b.dataset.why) return;
+    r.pauseWhy = b.dataset.why; (r.ops = r.ops || []).push({ k:'why', t:r.pausedAt, why:r.pauseWhy });
+    document.querySelectorAll('[data-why]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
+    await saveRoute(); flush();
+  });
   const last = W.track[W.track.length - 1];
   const m = makeMap($('#fullMap'), last ? [last[0], last[1]] : task ? [task.start_lat, task.start_lng] : null, 16, { turn:true });
   // navigation along the planned line: which working day we are on, and the next turn

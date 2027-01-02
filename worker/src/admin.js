@@ -27,6 +27,7 @@ import { loadStudios, studioBtnHtml, openStudioPicker } from './studios.js';
 import { viewLiveMap, dueInfo, LM } from './livemap.js';
 import { listView, viewSwitch, bindViewSwitch, tableHtml, bindTable } from './tables.js';
 import { STATS } from './stats.js';
+import { pausesBox, P as pzT } from './pauses.js';
 import { dayKey, pauseMin, workMin, groupDays, placeTxt, hhmm, brkMin, brkTxt, adjTxt, dayLine, daysSum } from './workdays.js';
 import { createHighlighter, keyOf, nameShown as nameShownOf } from './sugmap.js';
 import { planRows } from './budgetplan.js';
@@ -463,6 +464,7 @@ async function viewWorker(id, back, focusId){
       <div id="wDaysSum" class="muted small" style="margin:0 0 2px"></div>
       <div id="wMap" class="wmap"></div>
       <div class="rinfo-row"><div id="wRouteInfo" class="muted small"></div><button class="btn ghost small" id="wBig" hidden>${ICONS.expand}${esc(t('rvBig'))}</button></div>
+      <div id="wPauses" class="adj-box" hidden></div>
       <div id="wAdj" class="adj-box" hidden></div>
       <div id="wDays"></div>
       <h2 class="sec">${esc(t('settings'))}</h2>
@@ -508,12 +510,13 @@ ${/^\+490000/.test(w.phone || '') && !/^\+4900000000/.test(w.phone || '') ? `<di
     const info = $('#wRouteInfo'); if(!info || curDay !== r) return;
     info.textContent = [fmtDT(r.started_at), placeTxt(r), fmtDist(r.distance_m || 0), r.track_deleted_at ? t('trackDeleted') : ''].filter(Boolean).join(' · ');
     adjBox(r);
+    { const pb = $('#wPauses'); if(pb){ pb.innerHTML = ''; pausesBox(pb, r._routes || [r], { edit:!isCoord() && !isLead(), still:() => curDay === r, done:() => viewWorker(id, back, r.id) }); } }
     try{ if(b.isValid()) wm.fitBounds(b, { paddingTopLeft:[30, 70], paddingBottomRight:[30, 30], maxZoom:17, animate:false }); }catch{}
   };
   // corrections of the working time of the chosen day: who, when, how much, why (05.12.2026); full admins can add one
   const adjBox = async r => {
     const box = $('#wAdj'); if(!box) return; const canEdit = !isCoord() && !isLead();
-    const { data } = await sb.from('time_adjustments').select('*').eq('route_id', r.id).order('created_at');
+    const { data } = await sb.from('time_adjustments').select('*').in('route_id', r.ids || [r.id]).order('created_at');
     if(!$('#wAdj') || curDay !== r) return;
     const list = data || [], sgn = m => adjTxt(m);
     box.hidden = !list.length && !canEdit;
@@ -2310,6 +2313,8 @@ async function viewTask(id){
       <h2 class="sec">${esc(t('secTeam'))}</h2>
       ${team.length ? `<div class="list-card">${team.map(wid => { const w = wById(wid), mine = (plans || []).filter(p => p.worker_id === wid && p.status !== 'declined'), live = (A.live || []).some(r => r.worker_id === wid && r.task_id === id && !r.paused_at);
         return `<button class="lc-row" data-wk="${wid}">${avatar(w ? w.name : '?', live ? 'live' : '')}<span class="grow"><b>${esc(w ? w.name : '?')}</b><small class="muted">${esc(mine.map(p => t('planRoute', { n:p.idx + 1 }) + ' · ' + stText(p)).join(' · '))}${live ? ' · ' + esc(t('stLive')) : ''}</small></span>${ICONS.chevron}</button>`; }).join('')}</div>` : `<p class="muted small">${esc(t('teamNone'))}</p>`}
+      <h2 class="sec">${esc(pzT('title'))}</h2>
+      <div id="tPauses"><p class="muted small">${esc(t('loadingShort'))}</p></div>
       <h2 class="sec">${esc(t('secDates'))}</h2>
       <div class="list-card">
         <div class="lc-row static"><span class="grow"><b>${esc(t('deadline'))}</b><small class="due-${due.cls}">${esc(due.txt)}</small></span></div>
@@ -2325,6 +2330,9 @@ async function viewTask(id){
       <p class="danger-row">${tk.status === 'open' ? `<button class="link" id="tCancel">${esc(t('cancelTask'))}</button><span aria-hidden="true">·</span>` : ''}<button class="link danger-text" id="tDel">${esc(t('del'))}</button></p>
     </div>`); setLoc('task/' + id);
   bindBack(viewTasks);
+  const freshHours = async () => { const { data } = await sb.from('routes').select('*').eq('task_id', id); if(!data || A.curTask !== id) return;
+    (plans || []).forEach(p => { const el = $('#pw' + p.idx); if(el) el.innerHTML = planWalked(p, data); }); const th = $('#tHrs'); if(th) th.innerHTML = taskHours(plans, data); };
+  pausesBox($('#tPauses'), routes || [], { nameOf:wid => (wById(wid) || {}).name || '?', edit:!isCoord() && !isLead(), done:freshHours });
   $('#tCustomerExport').onclick = () => {
     const geo = customerGeoJSON(tk, livePl);
     const blob = new Blob([JSON.stringify(geo, null, 2)], { type:'application/geo+json' });
@@ -2506,9 +2514,7 @@ async function viewTask(id){
   if((routes || []).some(r => !r.ended_at)){
     const iv = setInterval(async () => {
       if(A.curTask !== id || !$('#tMap')){ clearInterval(iv); return; }
-      const { data } = await sb.from('routes').select('*').eq('task_id', id); if(!data) return;
-      (plans || []).forEach(p => { const el = $('#pw' + p.idx); if(el) el.innerHTML = planWalked(p, data); });
-      const th = $('#tHrs'); if(th) th.innerHTML = taskHours(plans, data);
+      await freshHours();
     }, 60000);
   }
   // progress per route: all tracks recorded on that plan (also by a previous worker)

@@ -635,6 +635,10 @@ a.wm{cursor:pointer}
 .eff-good{color:var(--color-success)}.eff-mid{color:var(--color-warning)}.eff-bad{color:var(--color-danger)}
 .ok-badge{display:inline-flex;align-items:center;gap:3px;padding:1px var(--space-2);border-radius:var(--radius-full);font-size:12px;font-weight:600;background:var(--color-success-bg);color:var(--color-success)}
 /* rating tiles on the worker page */
+@media (max-width:640px){.pz-row{flex-wrap:wrap}.pz-row .grow{flex:1 1 calc(100% - 110px)}.pz-row .btn{margin-left:108px!important}}
+.pz-list{display:grid}.pz-row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;font-size:14px;border-top:1px solid var(--color-border)}.adj-box .pz-row:first-child{border-top:0}.pz-row .grow{display:flex;flex-direction:column;min-width:0}.pz-row small{font-size:13px;overflow-wrap:anywhere}.pz-row .btn{flex:none;width:auto;margin:0}.pz-t{flex:none;width:96px;font-variant-numeric:tabular-nums}.pz-t span{display:block;color:var(--color-text-secondary);font-size:13px}.pz-back .pz-t b,.pz-back .pz-t span{text-decoration:line-through;color:var(--color-text-secondary)}
+.pz-grp{border-top:1px solid var(--color-border)}.pz-grp:first-child{border-top:0}.pz-grp>summary{list-style:none;cursor:pointer;border-top:0}.pz-grp>summary::-webkit-details-marker{display:none}.pz-grp .pz-list{padding:0 12px 6px}.pz-chev{color:var(--color-text-secondary);font-size:20px;transition:transform .15s}.pz-grp[open] .pz-chev{transform:rotate(90deg)}.pz-rest{margin:4px 0 8px}
+.pz-why{margin:4px 0 12px}.pz-why .chips{margin-top:6px;gap:6px}.float-card.mini .pz-why{display:none}
 .tp-tabs{margin:0 0 var(--space-3)}.tp-filter{margin:0 0 var(--space-2)}.tp-gap{margin-top:var(--space-3)}.tp-sub{margin:-6px 0 var(--space-3)}.sec + .tp-sub{margin-top:-4px}
 :root{--tp-1:#257de0;--tp-2:#f47230;--tp-3:#00b894;--tp-0:#b4bac4}:root[data-theme="dark"]{--tp-1:#338ced;--tp-2:#e76624;--tp-3:#00a888;--tp-0:#5b6675}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--tp-1:#338ced;--tp-2:#e76624;--tp-3:#00a888;--tp-0:#5b6675}}
 .tp-c0{background:var(--tp-0)}.tp-c1{background:var(--tp-1)}.tp-c2{background:var(--tp-2)}.tp-c3{background:var(--tp-3)}
