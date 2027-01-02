@@ -1,30 +1,30 @@
 // Statistics → "Arbeitstempo": how people work (pace, mailboxes per hour, kind of area, course of a shift), per order and per person.
 import { I } from './i18n.js';
 import { sb, esc, fmtN } from './core.js';
-import { tempo, agg, usable, modeOf } from './tempo.js';
+import { tempo, agg, usable, modeOf, recommend } from './tempo.js';
 
 const L = () => (['ru', 'en'].includes(I.lang) ? I.lang : 'de');
 const TX = {
   de:{ tab1:'Übersicht', tab2:'Arbeitstempo', done:'Fertige Aufträge', all:'Alle', none:'Noch keine beendeten Schichten.', noneDone:'Noch kein fertiger Auftrag mit Daten.', shifts:'Schichten', notCounted:'{n} nicht in den Schnitten (unter 1,5 Std. oder zu wenig GPS)',
-    bph:'Briefkästen pro Std.', kmh:'km/h in Bewegung, zu Fuß', m30:'Meter in 30 Min., zu Fuß', h1000:'Std. pro 1.000 Briefkästen',
+    bph:'Briefkästen pro Std.', kmh:'km/h in Bewegung, zu Fuß', m30:'Empfohlenes Tempo zu Fuß, m in 30 Min.', h1000:'Std. pro 1.000 Briefkästen',
     zoneT:'Nach Gebiet, zu Fuß', zoneS:'Briefkästen pro Stunde. Die Gehgeschwindigkeit steht darunter.', z:['Dorf, Streusiedlung', 'Kleinstadt', 'Stadt', 'Dichte Stadt'], zr:['unter 60 pro km', '60–100 pro km', '100–150 pro km', 'ab 150 pro km'],
-    modeT:'Zu Fuß oder schneller', modeS:'Meter in 30 Minuten Arbeitszeit', foot:'Zu Fuß', mixed:'Gemischt', fast:'Schnell (7–14 km/h)', quota:'Quote der Aufträge', 
+    modeT:'Zu Fuß oder schneller', modeS:'Meter in 30 Minuten, ohne Fahrten und ohne 2 Sek. pro Briefkasten. So rechnet auch der Plan.', foot:'Zu Fuß', mixed:'Gemischt', fast:'Schnell (7–14 km/h)', quota:'Quote der Aufträge', 
     hourT:'Verlauf der Schicht, zu Fuß', hourS:'Briefkästen pro Stunde in der 1., 2., 3. … Stunde in Bewegung', hourL:'{h}. Std.',
     timeT:'Wofür die Arbeitszeit draufgeht', walk:'Gehen', run:'Schnell', drive:'Fahrt', stop:'Stehen oder kein GPS', brk:'Pause',
     ordT:'Aufträge', ordS:'Antippen zeigt jede Schicht.', pplT:'Mitarbeiter', pplS:'„Vergleich“: 100 % = so viele Briefkästen pro Stunde wie die anderen in gleichen Gebieten.', rel:'Vergleich', hours:'Std.', boxes:'Briefkästen', perH:'pro Std.', kmhS:'km/h', perKm:'pro km', area:'Gebiet', day:'Tag', time:'Zeit', who:'Mitarbeiter', order:'Auftrag', running:'läuft', short:'nicht im Schnitt',
     note:'Briefkasten = Haus, an dem jemand im Umkreis von 35 m vorbeigegangen ist, nur einmal gezählt. Eine Schätzung, kein Nachweis der Zustellung. Zeiten ohne Handkorrekturen; nur zurückgegebene Pausen zählen mit.' },
   ru:{ tab1:'Обзор', tab2:'Темп работы', done:'Готовые заказы', all:'Все', none:'Законченных смен пока нет.', noneDone:'Готовых заказов с данными пока нет.', shifts:'Смен', notCounted:'{n} не входят в средние (меньше 1,5 ч или мало GPS)',
-    bph:'Ящиков в час', kmh:'км/ч в движении, пешком', m30:'Метров за 30 мин, пешком', h1000:'Часов на 1 000 ящиков',
+    bph:'Ящиков в час', kmh:'км/ч в движении, пешком', m30:'Рекомендуемый темп пешком, м за 30 мин', h1000:'Часов на 1 000 ящиков',
     zoneT:'По типу района, пешком', zoneS:'Ящиков в час. Ниже указана скорость ходьбы.', z:['Деревня, хутора', 'Маленький город', 'Город', 'Плотный город'], zr:['до 60 на км', '60–100 на км', '100–150 на км', 'от 150 на км'],
-    modeT:'Пешком или быстрее', modeS:'Метров за 30 минут рабочего времени', foot:'Пешком', mixed:'Смешанно', fast:'Быстро (7–14 км/ч)', quota:'Норма заказов',
+    modeT:'Пешком или быстрее', modeS:'Метров за 30 минут, без поездок и без 2 сек на ящик. Так же считает и план.', foot:'Пешком', mixed:'Смешанно', fast:'Быстро (7–14 км/ч)', quota:'Норма заказов',
     hourT:'Ход смены, пешком', hourS:'Ящиков в час в 1-й, 2-й, 3-й … час движения', hourL:'{h}-й ч',
     timeT:'На что уходит рабочее время', walk:'Ходьба', run:'Быстро', drive:'Езда', stop:'Стоит или нет GPS', brk:'Пауза',
     ordT:'Заказы', ordS:'Нажмите, чтобы увидеть каждую смену.', pplT:'Работники', pplS:'«Сравнение»: 100 % = столько же ящиков в час, сколько у других в таких же районах.', rel:'Сравнение', hours:'ч', boxes:'Ящики', perH:'в час', kmhS:'км/ч', perKm:'на км', area:'Район', day:'День', time:'Время', who:'Работник', order:'Заказ', running:'идёт', short:'не в среднем',
     note:'Ящик = дом, мимо которого прошли не дальше 35 м; считается один раз. Это оценка, а не доказательство доставки. Время без ручных поправок, учитываются только возвращённые паузы.' },
   en:{ tab1:'Overview', tab2:'Work pace', done:'Finished orders', all:'All', none:'No finished shifts yet.', noneDone:'No finished order with data yet.', shifts:'Shifts', notCounted:'{n} not in the averages (under 1.5 h or too little GPS)',
-    bph:'Mailboxes per hour', kmh:'km/h in motion, on foot', m30:'Metres in 30 min, on foot', h1000:'Hours per 1,000 mailboxes',
+    bph:'Mailboxes per hour', kmh:'km/h in motion, on foot', m30:'Suggested pace on foot, m in 30 min', h1000:'Hours per 1,000 mailboxes',
     zoneT:'By kind of area, on foot', zoneS:'Mailboxes per hour. Walking speed below.', z:['Village, scattered', 'Small town', 'Town', 'Dense town'], zr:['under 60 per km', '60–100 per km', '100–150 per km', '150+ per km'],
-    modeT:'On foot or faster', modeS:'Metres in 30 minutes of working time', foot:'On foot', mixed:'Mixed', fast:'Fast (7–14 km/h)', quota:'Quota of the orders',
+    modeT:'On foot or faster', modeS:'Metres in 30 minutes, without trips and without 2 s per mailbox. The plan calculates the same way.', foot:'On foot', mixed:'Mixed', fast:'Fast (7–14 km/h)', quota:'Quota of the orders',
     hourT:'Course of a shift, on foot', hourS:'Mailboxes per hour in the 1st, 2nd, 3rd … hour in motion', hourL:'Hour {h}',
     timeT:'Where the working time goes', walk:'Walking', run:'Fast', drive:'Driving', stop:'Standing or no GPS', brk:'Break',
     ordT:'Orders', ordS:'Tap to see every shift.', pplT:'Workers', pplS:'“Compared”: 100 % = as many mailboxes per hour as the others in the same kind of area.', rel:'Compared', hours:'h', boxes:'Mailboxes', perH:'per hour', kmhS:'km/h', perKm:'per km', area:'Area', day:'Day', time:'Time', who:'Worker', order:'Order', running:'running', short:'not in average',
@@ -66,14 +66,14 @@ export async function viewTempo(box){
   const draw = () => {
     const use = st.only ? rows.filter(r => r.done) : rows, x = tempo(use), head = `<div class="chips tp-filter">${[[true, 'done'], [false, 'all']].map(([v, k]) => `<button class="chip ${st.only === v ? 'on' : ''}" aria-pressed="${st.only === v}" data-only="${v ? 1 : ''}">${esc(T(k))}</button>`).join('')}</div>`;
     if(!x.orders.length){ box.innerHTML = head + `<p class="muted">${esc(T(rows.length ? 'noneDone' : 'none'))}</p>`; bind(); return; }
-    const zMax = Math.max(1, ...x.zones.map(z => z.bph || 0)), quotas = use.map(r => r.quota_m30).filter(Boolean), q = quotas.length ? quotas.reduce((a, v) => a + v, 0) / quotas.length : null, mMax = Math.max(1, q || 0, ...x.modes.map(m => m.m30 || 0));
+    const zMax = Math.max(1, ...x.zones.map(z => z.bph || 0)), quotas = use.map(r => r.quota_m30).filter(Boolean), q = quotas.length ? quotas.reduce((a, v) => a + v, 0) / quotas.length : null, mMax = Math.max(1, q || 0, ...x.modes.map(m => m.pace || 0));
     const tile = (v, l) => `<div class="stat-t"><span>${esc(l)}</span><b>${v}</b></div>`;
     box.innerHTML = `${head}
       <p class="small muted">${esc(T('shifts'))}: ${x.all.n} · ${n0(x.all.hours)} ${esc(T('hours'))}${x.skipped ? ' · ' + esc(T('notCounted').replace('{n}', x.skipped)) : ''}</p>
-      <div class="stat-grid">${tile(n0(x.all.bph), T('bph'))}${tile(n1(x.foot.kmh), T('kmh'))}${tile(n0(x.foot.m30), T('m30'))}${tile(n1(x.all.h1000), T('h1000'))}</div>
+      <div class="stat-grid">${tile(n0(x.all.bph), T('bph'))}${tile(n1(x.foot.kmh), T('kmh'))}${tile(n0((recommend(rows).foot || {}).m), T('m30'))}${tile(n1(x.all.h1000), T('h1000'))}</div>
       <div class="st-two">
         <div class="card st-card"><h3>${esc(T('zoneT'))}</h3><p class="small muted tp-sub">${esc(T('zoneS'))}</p>${x.zones.map(z => hbar(T('z')[z.z], `${T('zr')[z.z]}${z.n ? ` · ${n1(z.kmh)} ${T('kmhS')}` : ''}`, z.bph, zMax, `${T('shifts')}: ${z.n} · ${n1(z.hours)} ${T('hours')}`)).join('')}</div>
-        <div class="card st-card"><h3>${esc(T('modeT'))}</h3><p class="small muted tp-sub">${esc(T('modeS'))}</p>${x.modes.map(m => hbar(T(m.k), `${T('shifts')}: ${m.n} · ${n0(m.bph)} ${T('boxes')} ${T('perH')}`, m.m30, mMax, `${n1(m.kmh)} ${T('kmhS')}`)).join('')}${q ? `<p class="small muted tp-quota">${esc(T('quota'))}: <b>${n0(q)} m</b></p>` : ''}</div>
+        <div class="card st-card"><h3>${esc(T('modeT'))}</h3><p class="small muted tp-sub">${esc(T('modeS'))}</p>${x.modes.map(m => hbar(T(m.k), `${T('shifts')}: ${m.n} · ${n0(m.bph)} ${T('boxes')} ${T('perH')}`, m.pace, mMax, `${n1(m.kmh)} ${T('kmhS')}`)).join('')}${q ? `<p class="small muted tp-quota">${esc(T('quota'))}: <b>${n0(q)} m</b></p>` : ''}</div>
       </div>
       ${x.hours.length > 2 ? `<div class="card st-card tp-gap"><h3>${esc(T('hourT'))}</h3><p class="small muted tp-sub">${esc(T('hourS'))}</p>${columns(x.hours)}</div>` : ''}
       <div class="card st-card tp-gap"><h3>${esc(T('timeT'))}</h3>${split(x.all, 24)}${legend(x.all)}</div>

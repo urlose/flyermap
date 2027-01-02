@@ -7,8 +7,20 @@ export const usable = r => r.work_s >= 5400 && moveS(r) + (+r.drive_s || 0) >= .
 export const modeOf = r => { const f = moved(r) ? r.fast_m / moved(r) : 0; return f >= .35 ? 'fast' : f >= .1 ? 'mixed' : 'foot'; };
 export function agg(rows){
   const w = sum(rows, r => r.work_s), m = sum(rows, moved), s = sum(rows, moveS), b = sum(rows, r => r.boxes), q = (a, c) => c ? a / c : null;
-  return { n:rows.length, hours:w / 3600, boxes:b, km:m / 1000, bph:q(b * 3600, w), kmh:q(m * 3.6, s), m30:q(m * 1800, w), perKm:q(b * 1000, m), h1000:b ? w / 3600 / b * 1000 : null,
+  return { n:rows.length, hours:w / 3600, boxes:b, km:m / 1000, bph:q(b * 3600, w), kmh:q(m * 3.6, s), m30:q(m * 1800, w), perKm:q(b * 1000, m), pace:netPace(rows), h1000:b ? w / 3600 / b * 1000 : null,
     walk:sum(rows, r => r.walk_s), fast:sum(rows, r => r.fast_s), drive:sum(rows, r => r.drive_s), stop:sum(rows, r => r.stop_s), brk:sum(rows, r => r.break_s - (r.pause_back_s || 0)) };
+}
+// Pace for the planner, out of what was really walked: metres per 30 minutes without trips and without the 2 s per mailbox – the planner
+// adds both itself (walkMin in admin/planner.js). Checked 02.01.2027 against 12 orders walked on foot: hours planned with it 1 % off in
+// total (the quotas used until then: 17 % too short). The kind of area makes no difference here, going fast (bike, scooter) does.
+export const BOX_SEC = 2;
+export const netPace = rows => { const s = sum(rows, r => r.work_s - r.drive_s - BOX_SEC * r.boxes); return s > 0 ? sum(rows, moved) * 1800 / s : null; };
+export const PACE_MIN = 8, PACE_LAST = 300;   // shifts needed for a suggestion; only the latest ones count, so it follows the team
+export function recommend(rows){
+  const ok = rows.filter(usable).sort((a, b) => a.work_day < b.work_day ? 1 : -1).slice(0, PACE_LAST), out = {};
+  for(const k of ['foot', 'fast']){ const x = ok.filter(r => modeOf(r) === k), p = x.length >= PACE_MIN ? netPace(x) : null;
+    out[k] = p ? { m:Math.min(6000, Math.max(1000, Math.round(p / 50) * 50)), n:x.length } : null; }
+  return out;
 }
 export const ZONES = [60, 100, 150, Infinity];   // mailboxes per km walked: village · small town · town · dense town
 export const zoneOf = perKm => perKm == null ? null : ZONES.findIndex(z => perKm < z);

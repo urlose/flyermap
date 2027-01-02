@@ -124,8 +124,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       quota:(document.getElementById('cQuota')||{}).value,
       on:(document.getElementById('cBudget')||{}).checked
     }));
-    ok(name+': time-first strategy default, 2 employees, 2500 m/30 min',
-      cfg.strategy==='near-first'&&cfg.n==='2'&&cfg.quota==='2500'&&cfg.on===true,
+    ok(name+': time-first strategy default, 2 employees, pace from the statistics (2100 m/30 min)',
+      cfg.strategy==='near-first'&&cfg.n==='2'&&cfg.quota==='2100'&&cfg.on===true,
       JSON.stringify(cfg));
     ok(name+': new orders: three optional maxima – drive time (15 min), hours, flyers; no km circle',
       await pg.evaluate(()=>+document.getElementById('cDriveMin')?.value===15 && document.getElementById('cMaxFly')?.value==='' && !document.getElementById('cCircle')));

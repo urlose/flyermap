@@ -390,3 +390,6 @@ Object.assign(T.ru, { handTrack:'След внёс вручную: {n}' });
 // 02.01.2027: shift closed by an admin during a pause
 Object.assign(T.de, { closedT:'Schicht ist beendet', closedQ:'Deine Schicht wurde während der Pause beendet und endet um {t}. Wenn du weiterarbeitest, starte sie in „Aufträge“ neu, sonst zählt die Zeit nicht.' });
 Object.assign(T.ru, { closedT:'Смена завершена', closedQ:'Твою смену завершили во время паузы, она заканчивается в {t}. Если работаешь дальше, запусти её заново в «Заказах», иначе время не засчитается.' });
+// 02.01.2027: pace suggested from the statistics
+Object.assign(T.de, { paceFoot:'Empfohlen zu Fuß: {m} m', paceFast:'Mit Rad oder Roller: {m} m', paceHint:'Aus {n} echten Schichten, wird laufend angepasst. Danach werden die Stunden berechnet.' });
+Object.assign(T.ru, { paceFoot:'Рекомендуем пешком: {m} м', paceFast:'На велосипеде или самокате: {m} м', paceHint:'По {n} настоящим сменам, обновляется само. По этому темпу считаются часы.' });
